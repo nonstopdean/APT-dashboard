@@ -3605,6 +3605,14 @@ export default function HomeClient() {
             onPickRecentView={(r) => {
               setSearchRegion(null);
               if (Number.isFinite(r.lat) && Number.isFinite(r.lng)) setFocusLatLng({ lat: r.lat, lng: r.lng, zoom: 16 });
+              else {
+                // v289: 좌표 없이 저장된 단지(공유 링크로 열고 ⭐한 경우 등)는 서버 저장 좌표로 이동
+                const gk = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
+                fetchServerGeocodeCache([gk]).then((hits) => {
+                  const co = hits?.[gk];
+                  if (co && Number.isFinite(co.lat)) setFocusLatLng({ lat: co.lat, lng: co.lng, zoom: 16 });
+                }).catch(() => {});
+              }
               setSelectedApt({ apt: r.apt, dong: r.dong, regionCode: r.regionCode, lat: r.lat ?? undefined, lng: r.lng ?? undefined });
               if (typeof window !== 'undefined' && window.innerWidth <= 720) setPanelOpen(false);
             }}
