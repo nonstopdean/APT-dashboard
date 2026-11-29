@@ -11,6 +11,7 @@ import FloatingWindow from './FloatingWindow';
 import DetailSections from './DetailSections';
 import ComplexTradePanel from './ComplexTradePanel';
 import JeonseSafety from './JeonseSafety';
+import { supplyPyeong } from '../lib/pyeong';
 
 // v277: 단지 링크 복사 — 이 주소를 열면 같은 단지 상세가 바로 열린다(page.jsx가 ?c=지역코드&d=동&a=단지명을 읽음)
 export function complexShareUrl(apt) {
@@ -100,9 +101,19 @@ export default function ComplexDetail({
   const bSummaryCards = aptSummary && (
           <div style={{ display: 'grid', gridTemplateColumns: isPanel ? 'repeat(auto-fit, minmax(110px, 1fr))' : 'repeat(5, 1fr)', gap: 8, marginBottom: 14, overflowWrap: 'anywhere' }}>
             <div style={{ background: PALETTE.panelAlt, borderRadius: 10, padding: '8px 10px' }}>
-              <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>최근 3개월 평균</div>
-              <div style={{ fontSize: 15, fontWeight: 800 }}>{aptSummary.recentAvg != null ? fmtWon(aptSummary.recentAvg) : '-'}</div>
-              <div style={{ fontSize: 10, color: PALETTE.textMuted }}>거래 {aptSummary.recentCount}건</div>
+              {aptSummary.recentAvg == null && aptSummary.latest ? (
+                <>
+                  <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>최근 거래</div>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>{fmtWon(aptSummary.latest.price)}</div>
+                  <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{supplyPyeong(aptSummary.latest.area)}평 · {aptSummary.latest.date}</div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>최근 3개월 평균</div>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>{aptSummary.recentAvg != null ? fmtWon(aptSummary.recentAvg) : '-'}</div>
+                  <div style={{ fontSize: 10, color: PALETTE.textMuted }}>거래 {aptSummary.recentCount}건</div>
+                </>
+              )}
             </div>
             <div style={{ background: PALETTE.panelAlt, borderRadius: 10, padding: '8px 10px' }} title={`최근 3개월 표본 ${aptSummary.recentSampleN}건, 1년 전 표본 ${aptSummary.yearAgoSampleN}건`}>
               <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>1년 전 대비</div>
@@ -929,8 +940,19 @@ export default function ComplexDetail({
   })();
   const summaryLine = aptSummary ? (
     <>
-      <span style={{ color: PALETTE.textMuted }}>최근 3개월 평균 </span>
-      <b>{aptSummary.recentAvg != null ? fmtWon(aptSummary.recentAvg) : '-'}</b>
+      {aptSummary.recentAvg != null || !aptSummary.latest ? (
+        <>
+          <span style={{ color: PALETTE.textMuted }}>최근 3개월 평균 </span>
+          <b>{aptSummary.recentAvg != null ? fmtWon(aptSummary.recentAvg) : '-'}</b>
+        </>
+      ) : (
+        // v285: 최근 3개월 거래가 없으면 가장 최근 거래(평형·날짜)로
+        <>
+          <span style={{ color: PALETTE.textMuted }}>최근 거래 </span>
+          <b data-summary-latest="1">{fmtWon(aptSummary.latest.price)}</b>
+          <span style={{ color: PALETTE.textMuted, fontSize: '0.92em' }}> ({supplyPyeong(aptSummary.latest.area)}평 · {aptSummary.latest.date})</span>
+        </>
+      )}
       <span style={{ color: PALETTE.textMuted }}> · 1년 전 대비 </span>
       {yoyText}
       <span style={{ color: PALETTE.textMuted }}> · 최고가 </span>
