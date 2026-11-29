@@ -164,7 +164,7 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
   const [pickerOpen, setPickerOpen] = useState(true);
   const resultRef = React.useRef(null);
   const goResult = () => {
-    setTimeout(() => { try { resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* 무시 */ } }, 60);
+    setTimeout(() => { try { resultRef.current?.scrollIntoView({ block: 'start' }); /* v284: smooth는 일부 창에서 안 움직여 즉시 이동 */ } catch (e) { /* 무시 */ } }, 60);
   };
 
   return (
