@@ -38,6 +38,12 @@ const fmtTick = (ts) => {
   return `${String(d.getUTCFullYear()).slice(2)}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 const noDot = () => <g />;
+// v292: 평형별 한눈에 표
+const sumGrid = { display: 'grid', gridTemplateColumns: '58px 1fr 1fr 34px', gap: 8, alignItems: 'center' };
+const ymdShort = (t) => `${String(t.year).slice(2)}.${String(t.month).padStart(2, '0')}.${String(t.day).padStart(2, '0')}`;
+const shortPrice = (t, mode) => (mode === 'wolse'
+  ? `${fmtEok(t.deposit, 2)}/${Math.round(t.monthlyRent || 0).toLocaleString()}`
+  : fmtEok(priceOfDeal(t, mode), 2));
 const unitText = (t) => `${t.aptDong ? `${t.aptDong}동 ` : ''}${floorOf(t) != null ? `${floorOf(t)}층` : ''}`.trim();
 
 function TipBox({ active, payload }) {
@@ -126,6 +132,17 @@ export default function ComplexTradePanel({
   const v = useMemo(() => {
     const modeRows = rowsOfMode(rows, mode).filter((t) => priceOfDeal(t, mode) != null && (!cutoff || dealDateNum(t) >= cutoff));
     const opts = pyeongOptions(modeRows);
+    // v292: 평형별 한눈에 — 평형마다 최근 거래·최고가·건수(고른 기간 안, 이미 받은 거래로만)
+    const byP = opts.length > 1 ? opts.map((o) => {
+      let last = null;
+      let top = null;
+      modeRows.forEach((t) => {
+        if (!inPyeong(t, o.value)) return;
+        if (!last || dealDateNum(t) > dealDateNum(last)) last = t;
+        if (!top || priceOfDeal(t, mode) > priceOfDeal(top, mode)) top = t;
+      });
+      return { ...o, last, top };
+    }) : [];
     const pyeong = pyeongSel === 'all' || opts.some((o) => o.value === pyeongSel) ? pyeongSel : topPyeong(opts);
     const pRows = modeRows.filter((t) => inPyeong(t, pyeong));
     const dongOpts = aptDongOptions(pRows);
@@ -144,7 +161,7 @@ export default function ComplexTradePanel({
     const maxTs = tss.length ? Math.max(...tss) : null;
     return {
       minTs, maxTs, ticks: monthTicks(minTs, maxTs, 5),
-      opts, pyeong, pRows, dongOpts, aptDong, floorOpts, floor, unitRows, unitOn,
+      opts, byP, pyeong, pRows, dongOpts, aptDong, floorOpts, floor, unitRows, unitOn,
       base: pRows.filter((t) => !unitOn || !unitSet.has(t)).map(point),
       hi: unitOn ? unitRows.map(point) : [],
       avg: monthlyAverage(pRows, mode),
@@ -296,6 +313,35 @@ export default function ComplexTradePanel({
         <span>{periodLabel}{!years ? '(2006년~)' : ''} · 국토교통부 실거래가</span>
         {needFull && !fullRange && loading && <span style={{ color: BLUE.primary, fontWeight: 700 }}>오래된 기록 불러오는 중…</span>}
       </div>
+
+      {/* v292: 평형별 한눈에 — 줄을 누르면 위 그래프·아래 내역이 그 평형으로 */}
+      {!waiting && v.byP.length > 1 && (
+        <div data-pyeong-summary="1" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 14, fontWeight: 800 }}>평형별 {kindName} 한눈에</span>
+            <span style={{ fontSize: 10.5, color: BLUE.muted }}>{periodLabel} · 누르면 그 평형으로</span>
+          </div>
+          <div style={{ border: `1px solid ${BLUE.line}`, borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
+            <div style={{ ...sumGrid, padding: '7px 12px', background: BLUE.softer, ...label }}>
+              <span>평형</span><span>최근 거래</span><span>최고가</span><span style={{ textAlign: 'right' }}>건수</span>
+            </div>
+            {v.byP.map((o) => {
+              const on = v.pyeong === o.value;
+              return (
+                <button
+                  key={o.value} type="button" data-pyeong-sum={o.value} onClick={() => { setPyeongSel(o.value); resetUnit(); }}
+                  style={{ ...sumGrid, width: '100%', border: 'none', borderTop: `1px solid ${BLUE.tag}`, padding: '8px 12px', textAlign: 'left', cursor: 'pointer', background: on ? BLUE.soft : '#fff', color: BLUE.ink, fontSize: 12 }}
+                >
+                  <span style={{ fontWeight: 800, color: on ? BLUE.dark : BLUE.ink }}>{o.label}<span style={{ display: 'block', fontSize: 10, fontWeight: 500, color: BLUE.muted }}>{o.sqm}㎡</span></span>
+                  <span>{o.last ? <><b>{shortPrice(o.last, mode)}</b><span style={{ display: 'block', fontSize: 10, color: BLUE.muted }}>{ymdShort(o.last)}</span></> : '-'}</span>
+                  <span>{o.top ? <><b style={{ color: BLUE.dark }}>{shortPrice(o.top, mode)}</b><span style={{ display: 'block', fontSize: 10, color: BLUE.muted }}>{ymdShort(o.top)}</span></> : '-'}</span>
+                  <span style={{ textAlign: 'right', color: BLUE.sub, fontWeight: 600 }}>{o.count.toLocaleString()}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 실거래 내역 (불러오는 중엔 "0건"이 보이지 않게 숨긴다) */}
       {!waiting && (
