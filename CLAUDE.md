@@ -170,6 +170,7 @@
 - **v288 = 관심 단지 ⭐**: 단지 상세 맨 위(지도 창·모달 모두) "☆ 관심 단지에 담기/★ 관심 단지" 버튼, localStorage `apt-dashboard-starred`(최대 30, 좌표 포함), 지도 왼쪽 검색 패널 "⭐ 관심 단지" 알약(최근 본 단지 위, 누르면 이동+상세). HomeClient `starredApts`·`toggleStarApt`. 비교함(pinnedComplexes 5개)과 별개.
 - **v289**: 관심 단지·최근 본 단지를 좌표 없이 저장한 경우(공유 링크로 열고 ⭐) 누르면 `fetchServerGeocodeCache`로 서버 저장 좌표를 찾아 지도 이동.
 - **v290**: 관심 단지 알약에 최근 거래가(`starPrices` — 지도에 불러온 `mapComplexes`의 latestPrice, 따로 국토부 호출 없음, 마우스 → 평형)와 ✕ 빼기(`onRemoveStar` = toggleStarApt). v291: 가격 옆에 평형("16.1억·14평", 평형이 섞여 오해하지 않게).
+- **v292**: 단지 상세 실거래 패널에 "평형별 매매/전세/월세 한눈에" 표(`ComplexTradePanel` byP — 고른 기간 안 평형마다 최근 거래·최고가·건수, 줄 누르면 그 평형 선택). 평형이 2개 이상일 때만.
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
