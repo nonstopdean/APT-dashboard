@@ -13,7 +13,7 @@ const fmtPrice = (v) => (Number.isFinite(v) ? (v >= 10000 ? `${(v / 10000).toFix
 export default function MapSearchPanel({
   complexes = [], regionGroups, sidoAggregates, regionLabel, onPickComplex, onPickRegion, onPickDong,
   summary, onCloseSummary, onOpenDashboard, palette, recent = null, onOpenTrade, recentOpen = false, onToggleRecent,
-  recentViews = [], onPickRecentView, onClearRecentViews,
+  recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [],
 }) {
   const P = palette;
   const [query, setQuery] = useState('');
@@ -95,6 +95,25 @@ export default function MapSearchPanel({
           단지 이름이나 지역(시·구·동)을 두 글자 이상 적으면 바로 찾아요. 누르면 지도가 그곳으로 가요.
           지도를 움직이면 화면 안 단지가 자동으로 보여요.
         </p>
+      )}
+
+      {/* v288: 관심 단지 ⭐(단지 상세의 별 버튼으로 넣고 뺀다) — 누르면 그 단지로 가서 상세를 연다 */}
+      {!qOk && starredApts.length > 0 && onPickRecentView && (
+        <div data-starred-apts="1" style={{ marginTop: 12 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: P.textSecondary, marginBottom: 6 }}>⭐ 관심 단지 ({starredApts.length})</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {starredApts.map((r) => (
+              <button key={`${r.regionCode}|${r.dong}|${r.apt}`} type="button" data-starred-apt="1" onClick={() => onPickRecentView(r)}
+                title={`${regionLabel(r.regionCode)} ${r.dong}`}
+                style={{
+                  border: '1px solid #F5D77A', borderRadius: 999, padding: '5px 10px', background: '#FFFBEB', cursor: 'pointer',
+                  fontSize: 12, fontWeight: 600, color: P.textPrimary, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                }}>
+                {r.apt}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* v275: 최근 본 단지(이 브라우저에 최대 10개) — 누르면 그 단지로 가서 상세를 연다 */}
