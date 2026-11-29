@@ -77,6 +77,7 @@ export default function ComplexDetail({
   nearbyRadius, setNearbyRadius, nearbyComplexes, radiusSummary, peer34,
   similarComplexes,
   pinnedComplexes, setPinnedComplexes,
+  isStarred = false, onToggleStar = null,
   setMapFocusKeys, setViewMode,
   aptJeonseInfo,
   alertFormOpen, setAlertFormOpen, alertDirection, setAlertDirection,
@@ -88,6 +89,22 @@ export default function ComplexDetail({
   tradeEndpoint = '/api/trades', rentEndpoint = '/api/rents', // v241: 지도 탭 실거래가(매매/전월세 탭)용
 }) {
   const isPanel = variant === 'panel';
+  // v288: 단지 정보 맨 위 — ⭐ 관심 단지 넣기/빼기 + 🔗 링크 복사
+  const bTopActions = (
+    <div key="top-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {onToggleStar && (
+        <button type="button" data-star-toggle={isStarred ? 'on' : 'off'} onClick={onToggleStar} aria-pressed={!!isStarred}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4, borderRadius: 999, padding: '5px 11px', marginBottom: 10,
+            border: `1px solid ${isStarred ? '#F5C542' : PALETTE.border}`, background: isStarred ? '#FFF7DB' : '#fff',
+            color: isStarred ? '#9A6B00' : PALETTE.textSecondary, fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+          }}>
+          {isStarred ? '★ 관심 단지' : '☆ 관심 단지에 담기'}
+        </button>
+      )}
+      <ShareLink apt={selectedApt} />
+    </div>
+  );
   // ── 본문 덩어리: 내용은 원래 코드 그대로이고 이름만 붙였다. 모달은 예전 순서대로, 패널은 섹션으로 묶어서 조립한다. ──
   const bSubtitle = (
         <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: '0 0 14px' }}>
@@ -1014,7 +1031,7 @@ export default function ComplexDetail({
       <DetailSections
         summaryLine={summaryLine}
         sections={[
-          { id: 'info', title: '단지 정보', defaultOpen: true, blocks: [<ShareLink key="share" apt={selectedApt} />, bComplexInfo, bGongsiLoading, bGongsi] },
+          { id: 'info', title: '단지 정보', defaultOpen: true, blocks: [bTopActions, bComplexInfo, bGongsiLoading, bGongsi] },
           {
             id: 'trade',
             title: '실거래가',
@@ -1076,6 +1093,7 @@ export default function ComplexDetail({
           </h2>
           <X size={18} style={{ cursor: 'pointer', color: PALETTE.textMuted }} onClick={() => setSelectedApt(null)} />
         </div>
+        <div style={{ marginTop: 6 }}>{bTopActions}</div>
         {detailBody}
       </div>
     </div>
