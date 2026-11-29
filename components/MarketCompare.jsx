@@ -14,7 +14,7 @@ import LongCompare from './LongCompare';
 
 // v280: 단지 비교 "카테고리로 고르기" — 지역 → 동 → 평형대 → 기준을 눌러 목록에서 담는다(이름을 몰라도 고를 수 있게).
 const PICK_SHOW = 15;
-function CategoryPicker({ rows, tx, isRent, picked, onAdd, onRemove, max }) {
+function CategoryPicker({ rows, tx, isRent, picked, onAdd, onRemove, max, onFilled }) {
   const [region, setRegion] = useState('all');
   const [dong, setDong] = useState('all');
   const [size, setSize] = useState('all');
@@ -28,7 +28,10 @@ function CategoryPicker({ rows, tx, isRent, picked, onAdd, onRemove, max }) {
   const shown = more ? list.slice(0, 60) : list.slice(0, PICK_SHOW);
   const pickedKeys = new Set(picked.map((p) => p.key));
   const room = max - picked.length;
-  const fillTop = () => list.filter((r) => !pickedKeys.has(r.key)).slice(0, Math.max(0, room)).forEach(onAdd);
+  const fillTop = () => {
+    list.filter((r) => !pickedKeys.has(r.key)).slice(0, Math.max(0, room)).forEach(onAdd);
+    onFilled?.();
+  };
   const chip = (on) => ({
     border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, borderRadius: 999, padding: '4px 10px', fontSize: 11.5, cursor: 'pointer',
     background: on ? PALETTE.accent : '#fff', color: on ? '#fff' : PALETTE.textSecondary, fontWeight: on ? 700 : 600, whiteSpace: 'nowrap',
@@ -157,6 +160,12 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
   const addPinned = () => (pinnedComplexes || []).forEach((p) => add({ key: keyOf(p), apt: p.apt, dong: p.dong, regionCode: p.regionCode }));
   const labels = complexLabels(picked);
   const items = picked.map((c, i) => ({ kind: 'complex', label: labels[i], regionCode: c.regionCode, apt: c.apt, dong: c.dong }));
+  // v283: 폰에서 담은 뒤 비교표까지 한참 내려가야 했다 → "비교 결과 보기"로 바로 이동, 한 번에 담으면 고르기 칸을 접는다.
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const resultRef = React.useRef(null);
+  const goResult = () => {
+    setTimeout(() => { try { resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* 무시 */ } }, 60);
+  };
 
   return (
     <div style={styles.card} className="ui-card" data-market-compare="complexes">
@@ -164,16 +173,29 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
       <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '-6px 0 12px' }}>
         조회한 지역의 단지 중 최대 {MAX}개를 골라 나란히 봐요. 표는 위 분석기간, 아래 그래프는 1~10년 평당가 추이예요.
       </p>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         {[['category', '📂 카테고리로 고르기'], ['search', '🔍 이름으로 찾기']].map(([k, label]) => (
-          <button key={k} type="button" data-pick-mode={k} onClick={() => setPickMode(k)} style={pill(pickMode === k)}>{label}</button>
+          <button key={k} type="button" data-pick-mode={k} onClick={() => { setPickMode(k); if (k === 'category') setPickerOpen(true); }} style={pill(pickMode === k)}>{label}</button>
         ))}
-        <span style={{ alignSelf: 'center', fontSize: 11.5, color: PALETTE.textMuted, marginLeft: 'auto' }}>{picked.length}/{MAX}개 담음</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+          <span style={{ fontSize: 11.5, color: PALETTE.textMuted, whiteSpace: 'nowrap' }}>{picked.length}/{MAX}개 담음</span>
+          {picked.length >= 2 && (
+            <button type="button" data-go-result="1" onClick={goResult}
+              style={{ ...pill(false), background: '#0F1E3D', color: '#fff', padding: '6px 11px' }}>📊 비교 결과 보기</button>
+          )}
+        </span>
       </div>
-      {pickMode === 'category' && (
+      {pickMode === 'category' && pickerOpen && (
         <CategoryPicker rows={rows} tx={tx} isRent={isRent} picked={picked} max={MAX}
           onAdd={(r) => add({ key: r.key, apt: r.apt, dong: r.dong, regionCode: r.regionCode })}
-          onRemove={(key) => setPicked((prev) => prev.filter((p) => p.key !== key))} />
+          onRemove={(key) => setPicked((prev) => prev.filter((p) => p.key !== key))}
+          onFilled={() => { setPickerOpen(false); goResult(); }} />
+      )}
+      {pickMode === 'category' && !pickerOpen && (
+        <button type="button" data-picker-open="1" onClick={() => setPickerOpen(true)}
+          style={{ width: '100%', border: `1px dashed ${PALETTE.borderStrong}`, borderRadius: 10, background: PALETTE.panelAlt, padding: '8px 10px', marginBottom: 10, fontSize: 12, fontWeight: 700, color: PALETTE.accentDark, cursor: 'pointer' }}>
+          📂 고르기 칸 펼치기 (지역·동·평형으로 더 담기)
+        </button>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         {pickMode === 'search' && <input
@@ -196,7 +218,7 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
         </div>
       )}
       {pickMode === 'search' && query && hits.length === 0 &&<p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '0 0 10px' }}>조회한 지역에서 "{query}" 단지를 못 찾았어요. 위에서 지역을 추가해 보세요.</p>}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+      <div ref={resultRef} data-compare-result="1" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12, scrollMarginTop: 70 }}>
         {picked.map((c, i) => (
           <span key={c.key} style={{ ...styles.chip, borderColor: LINE_COLORS[i % LINE_COLORS.length], color: PALETTE.textPrimary, background: '#fff' }}>
             <span style={{ width: 8, height: 8, borderRadius: 8, background: LINE_COLORS[i % LINE_COLORS.length] }} />
