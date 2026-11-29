@@ -13,7 +13,7 @@ const fmtPrice = (v) => (Number.isFinite(v) ? (v >= 10000 ? `${(v / 10000).toFix
 export default function MapSearchPanel({
   complexes = [], regionGroups, sidoAggregates, regionLabel, onPickComplex, onPickRegion, onPickDong,
   summary, onCloseSummary, onOpenDashboard, palette, recent = null, onOpenTrade, recentOpen = false, onToggleRecent,
-  recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [],
+  recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [], starPrices = null, onRemoveStar = null,
 }) {
   const P = palette;
   const [query, setQuery] = useState('');
@@ -102,16 +102,33 @@ export default function MapSearchPanel({
         <div data-starred-apts="1" style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: P.textSecondary, marginBottom: 6 }}>⭐ 관심 단지 ({starredApts.length})</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {starredApts.map((r) => (
-              <button key={`${r.regionCode}|${r.dong}|${r.apt}`} type="button" data-starred-apt="1" onClick={() => onPickRecentView(r)}
-                title={`${regionLabel(r.regionCode)} ${r.dong}`}
-                style={{
-                  border: '1px solid #F5D77A', borderRadius: 999, padding: '5px 10px', background: '#FFFBEB', cursor: 'pointer',
-                  fontSize: 12, fontWeight: 600, color: P.textPrimary, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            {starredApts.map((r) => {
+              const id = `${r.regionCode}|${r.dong}|${r.apt}`;
+              const pr = starPrices?.get?.(id); // v290: 지도에 불러온 단지면 최근 거래가
+              return (
+                <span key={id} data-starred-apt="1" style={{
+                  display: 'inline-flex', alignItems: 'center', maxWidth: '100%', border: '1px solid #F5D77A', borderRadius: 999,
+                  background: '#FFFBEB', overflow: 'hidden',
                 }}>
-                {r.apt}
-              </button>
-            ))}
+                  <button type="button" onClick={() => onPickRecentView(r)}
+                    title={`${regionLabel(r.regionCode)} ${r.dong}${pr ? ` · 최근 거래 ${fmtPrice(pr.price)}${pr.label ? ` (${pr.label})` : ''}` : ''}`}
+                    style={{
+                      border: 'none', background: 'transparent', cursor: 'pointer', padding: onRemoveStar ? '5px 4px 5px 10px' : '5px 10px',
+                      fontSize: 12, fontWeight: 600, color: P.textPrimary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }}>
+                    {r.apt}
+                    {pr && <span data-starred-price="1" style={{ marginLeft: 5, color: '#9A6B00', fontWeight: 700 }}>{fmtPrice(pr.price)}</span>}
+                  </button>
+                  {onRemoveStar && (
+                    <button type="button" data-starred-remove="1" aria-label={`${r.apt} 관심 단지에서 빼기`} title="관심 단지에서 빼기"
+                      onClick={() => onRemoveStar(r)}
+                      style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '5px 9px 5px 3px', fontSize: 11, color: P.textMuted, lineHeight: 1 }}>
+                      ✕
+                    </button>
+                  )}
+                </span>
+              );
+            })}
           </div>
         </div>
       )}
