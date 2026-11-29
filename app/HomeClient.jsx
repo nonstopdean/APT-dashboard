@@ -1973,6 +1973,18 @@ export default function HomeClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allTx, allTxFiltered, fullComplexList, dongCentroids, extraDongCenters, dongFilter, isRent, browseTx, browseData, browseDataKey, selected, leaderMap, dailyHighMap]);
 
+  // v290: 관심 단지 알약에 최근 거래가 — 지도에 불러온 단지(조회 지역 + 주변 구)만, 따로 국토부를 부르지 않는다
+  const starPrices = useMemo(() => {
+    if (!starredApts.length) return null;
+    const want = new Set(starredApts.map((r) => `${r.regionCode}|${r.dong || ''}|${r.apt}`));
+    const m = new Map();
+    mapComplexes.forEach((c) => {
+      if (!want.has(c.key) || !Number.isFinite(c.latestPrice)) return;
+      m.set(c.key, { price: c.latestPrice, label: Number.isFinite(c.latestArea) ? `${supplyPyeong(c.latestArea)}평` : '' });
+    });
+    return m;
+  }, [starredApts, mapComplexes]);
+
   // v259: 주변 구 자동 표시분(browseData)에서 동 중심점을 못 찾은 법정동을 모아 서버에 위치를 묻는다(지역마다 한 번).
   // 동 경계 자료가 그 시·도까지 받아진 뒤에만 묻는다 — 그 전엔 대부분이 "못 찾음"이라 쓸데없이 많이 묻게 된다.
   useEffect(() => {
@@ -3601,6 +3613,8 @@ export default function HomeClient() {
             onOpenDashboard={searchRegion ? () => { addRegionAndFetch(searchRegion.code); setViewMode('normal'); } : null}
             recentViews={recentViews}
             starredApts={starredApts}
+            starPrices={starPrices}
+            onRemoveStar={toggleStarApt}
             onClearRecentViews={clearRecentViews}
             onPickRecentView={(r) => {
               setSearchRegion(null);
