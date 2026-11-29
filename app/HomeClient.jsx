@@ -767,6 +767,35 @@ export default function HomeClient() {
     try { window.localStorage.removeItem(RECENT_VIEW_KEY); } catch (e) { /* 무시 */ }
   };
 
+  // v288: 관심 단지 ⭐(이 브라우저에 최대 30개). 단지 상세의 별 버튼으로 넣고 빼며, 지도 왼쪽 패널에서 다시 연다.
+  //       비교함(pinnedComplexes, 최대 5개)과 달리 오래 두고 보는 목록이다.
+  const STAR_KEY = 'apt-dashboard-starred';
+  const [starredApts, setStarredApts] = useState([]);
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(STAR_KEY) || '[]');
+      if (Array.isArray(raw)) setStarredApts(raw.filter((r) => r && r.apt && r.regionCode).slice(0, 30));
+    } catch (e) { /* 없거나 깨졌으면 빈 목록 */ }
+  }, []);
+  const starIdOf = (a) => `${a?.regionCode}|${a?.dong || ''}|${a?.apt}`;
+  const isStarredApt = (a) => !!a?.apt && starredApts.some((r) => starIdOf(r) === starIdOf(a));
+  const toggleStarApt = (a) => {
+    if (!a?.apt || !a?.regionCode) return;
+    const id = starIdOf(a);
+    setStarredApts((prev) => {
+      let next;
+      if (prev.some((r) => starIdOf(r) === id)) next = prev.filter((r) => starIdOf(r) !== id);
+      else {
+        const seen = recentViews.find((r) => starIdOf(r) === id); // 좌표가 없으면 최근 본 단지의 좌표라도
+        const lat = Number.isFinite(a.lat) ? a.lat : (seen?.lat ?? null);
+        const lng = Number.isFinite(a.lng) ? a.lng : (seen?.lng ?? null);
+        next = [{ apt: String(a.apt), dong: String(a.dong || ''), regionCode: String(a.regionCode), lat, lng }, ...prev].slice(0, 30);
+      }
+      try { window.localStorage.setItem(STAR_KEY, JSON.stringify(next)); } catch (e) { /* 저장 실패 무시 */ }
+      return next;
+    });
+  };
+
   const persistFavorites = (next) => {
     setFavorites(next);
     try {
@@ -3571,6 +3600,7 @@ export default function HomeClient() {
             onCloseSummary={() => setSearchRegion(null)}
             onOpenDashboard={searchRegion ? () => { addRegionAndFetch(searchRegion.code); setViewMode('normal'); } : null}
             recentViews={recentViews}
+            starredApts={starredApts}
             onClearRecentViews={clearRecentViews}
             onPickRecentView={(r) => {
               setSearchRegion(null);
@@ -4860,6 +4890,7 @@ export default function HomeClient() {
           tradeEndpoint={isSilv ? '/api/silv-trades' : propertyType === 'offi' ? '/api/offi-trades' : '/api/trades'}
           rentEndpoint={isSilv ? null : propertyType === 'offi' ? '/api/offi-rents' : '/api/rents'}
           pinnedComplexes={pinnedComplexes} setPinnedComplexes={setPinnedComplexes}
+          isStarred={isStarredApt(selectedApt)} onToggleStar={() => toggleStarApt(selectedApt)}
           setMapFocusKeys={setMapFocusKeys} setViewMode={setViewMode}
           aptJeonseInfo={aptJeonseInfo}
           alertFormOpen={alertFormOpen} setAlertFormOpen={setAlertFormOpen}
