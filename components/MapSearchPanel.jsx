@@ -117,7 +117,7 @@ export default function MapSearchPanel({
                       fontSize: 12, fontWeight: 600, color: P.textPrimary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     }}>
                     {r.apt}
-                    {pr && <span data-starred-price="1" style={{ marginLeft: 5, color: '#9A6B00', fontWeight: 700 }}>{fmtPrice(pr.price)}</span>}
+                    {pr && <span data-starred-price="1" style={{ marginLeft: 5, color: '#9A6B00', fontWeight: 700 }}>{fmtPrice(pr.price)}{pr.label && <span style={{ fontWeight: 500, fontSize: 10.5 }}>·{pr.label}</span>}</span>}
                   </button>
                   {onRemoveStar && (
                     <button type="button" data-starred-remove="1" aria-label={`${r.apt} 관심 단지에서 빼기`} title="관심 단지에서 빼기"
