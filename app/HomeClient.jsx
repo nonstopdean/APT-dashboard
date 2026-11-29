@@ -1295,7 +1295,14 @@ export default function HomeClient() {
     const last12moCount = aptHistory.filter((t) => ymOf(t) >= ym12).length;
     const households = aptBasicInfo?.households ? parseInt(String(aptBasicInfo.households).replace(/[^0-9]/g, ''), 10) : null;
     const turnoverRate = households ? (last12moCount / households) * 100 : null;
+    // v285: 최근 3개월 거래가 없으면 요약줄이 "-"였다(거래 뜸한 단지·국토부 장애 때) → 가장 최근 거래를 대신 보여 준다.
+    const dayKey = (t) => Number(t.year) * 10000 + Number(t.month) * 100 + Number(t.day || 0);
+    const latestTx = aptHistory.filter((t) => priceOf(t) != null).reduce((best, t) => (!best || dayKey(t) > dayKey(best) ? t : best), null);
     return {
+      latest: latestTx ? {
+        price: priceOf(latestTx), area: latestTx.area,
+        date: `${String(latestTx.year).slice(2)}.${String(latestTx.month).padStart(2, '0')}${latestTx.day ? `.${String(latestTx.day).padStart(2, '0')}` : ''}`,
+      } : null,
       recentAvg,
       recentCount: recent.length,
       yearAgoAvg,
