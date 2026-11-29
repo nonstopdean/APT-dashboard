@@ -167,6 +167,7 @@
 - **v285 = 단지 상세 요약 "최근 거래" 대체**: 최근 3개월 거래가 없으면(거래 뜸한 단지·국토부 장애) 요약줄·요약 카드의 "최근 3개월 평균 -" 대신 "최근 거래 33.50억 (34평 · 26.08.21)". `aptSummary.latest`(HomeClient.jsx).
 - **v286 = 국토부 장애 대비 예비본**(`lib/molit.js` `fetchRtms`, `lib/kv.js` `kvSetEx`): 11/28 장애 때 6시간 저장이 끝난 최근 3개월(송파 9~11월)이 통째로 비었다. 정상 응답 중 최근 6개월분을 gzip+base64로 Upstash `rtb:<sha1(주소-키 제외)>`(90일)에 저장(인스턴스마다 같은 주소 6시간에 한 번, 700KB 넘으면 안 함), 끝내 오류면 예비본을 돌려준다. fresh(아침 크론·진단)는 예비본을 안 쓴다(실패를 알아야 함). `/api/trades`·`/api/rents`는 `withRtmsStore`(AsyncLocalStorage)로 예비본을 쓴 걸 알면 `error`에 "국토부 실거래 서버 장애로 M/D HH시에 받아 둔 자료를…". 이번 장애로 이미 빈 달은 복구 못 함(예비본이 없었다).
 - **v287 = 장애 문구 통일**: `lib/safe-error.js` `rtmsPublicError` — HTTP 오류(국토부 장애)면 "국토부 실거래 서버가 응답하지 않아 일부 기간 자료가 비어 있어요…". `/api/rents`·`offi-rents`·`offi-trades`·`silv-trades`가 쓴다(전엔 "HTTP 에러"가 그대로 보였다). `/api/trades`는 v271부터 같은 문구.
+- **v288 = 관심 단지 ⭐**: 단지 상세 맨 위(지도 창·모달 모두) "☆ 관심 단지에 담기/★ 관심 단지" 버튼, localStorage `apt-dashboard-starred`(최대 30, 좌표 포함), 지도 왼쪽 검색 패널 "⭐ 관심 단지" 알약(최근 본 단지 위, 누르면 이동+상세). HomeClient `starredApts`·`toggleStarApt`. 비교함(pinnedComplexes 5개)과 별개.
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
