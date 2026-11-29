@@ -1,5 +1,5 @@
 import { publicError } from '../../../lib/safe-error';
-import { fetchRegionMonth, runPool, lastNMonths, monthsBetween } from '../../../lib/molit';
+import { fetchRegionMonth, runPool, lastNMonths, monthsBetween, withRtmsStore, backupNoticeOf } from '../../../lib/molit';
 import { expandRegionCode } from '../../../lib/regions';
 import { filterToComplex } from '../../../lib/api-filter';
 
@@ -66,7 +66,7 @@ export async function GET(request) {
     });
   });
 
-  const results = await runPool(tasks, 10);
+  const { result: results, backup } = await withRtmsStore(() => runPool(tasks, 10));
 
   const rawByMember = {};
   let errorMsg = null;
@@ -100,6 +100,8 @@ export async function GET(request) {
     });
   });
 
+  // v286: 국토부 장애로 예비본(마지막으로 정상 받은 자료)을 쓴 경우 알린다
+  if (!errorMsg && backup.backup > 0) errorMsg = backupNoticeOf(backup.savedAt);
   // v245: ?apt=&dong= 이면 그 단지 거래만(lib/api-filter.js)
   return Response.json({ data: filterToComplex(data, searchParams), months, error: errorMsg, fetchedAt: new Date().toISOString() });
 }
