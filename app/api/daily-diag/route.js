@@ -18,11 +18,54 @@ const errCode = (msg) => {
   return up ? up[0].trim().slice(0, 60) : '오류 응답';
 };
 
+// v282: ?probe=1 — 11/28부터 아파트 매매 API가 모두 "HTTP ERROR"라 원인을 가린다(국토부 장애인지, 이 API만인지, 키 문제인지).
+// 송파 한 곳·한 달을 여러 API로 저장본 없이 한 번씩 물어 HTTP 상태·결과 코드·바이트만 돌려준다(키·주소·원문은 넣지 않는다).
+const PROBES = [
+  ['trade', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade', 'LAWD'],
+  ['tradeHttp', 'http://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade', 'LAWD'],
+  ['tradeDev', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev', 'LAWD'],
+  ['rent', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent', 'LAWD'],
+  ['offi', 'https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade', 'LAWD'],
+  ['aptList', 'https://apis.data.go.kr/1613000/AptListService4/getSigunguAptList4', 'SGG'],
+  ['tradeNoKey', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade', 'NOKEY'],
+];
+async function probe(serviceKey, ym) {
+  const code = '11710';
+  const out = await Promise.all(PROBES.map(async ([name, base, kind]) => {
+    const q = kind === 'SGG'
+      ? `?serviceKey=${encodeURIComponent(serviceKey)}&sigunguCode=${code}&pageNo=1&numOfRows=1&_type=json`
+      : kind === 'NOKEY'
+        ? `?LAWD_CD=${code}&DEAL_YMD=${ym}&numOfRows=1&pageNo=1`
+        : `?serviceKey=${encodeURIComponent(serviceKey)}&LAWD_CD=${code}&DEAL_YMD=${ym}&numOfRows=10&pageNo=1`;
+    const t0 = Date.now();
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      const res = await fetch(base + q, { cache: 'no-store', signal: ctrl.signal });
+      clearTimeout(timer);
+      const text = await res.text();
+      const rc = (text.match(/<resultCode>\s*([^<\s]{1,10})\s*</) || text.match(/"resultCode"\s*:\s*"([^"]{1,10})"/) || text.match(/<returnReasonCode>\s*([^<\s]{1,10})\s*</) || [])[1] || null;
+      const msg = (text.match(/<(?:resultMsg|returnAuthMsg|errMsg)>([^<]*)</) || text.match(/"resultMsg"\s*:\s*"([^"]*)"/) || [])[1];
+      const total = Number((text.match(/<totalCount>\s*(\d+)\s*</) || text.match(/"totalCount"\s*:\s*(\d+)/) || [])[1] || 0);
+      return { name, status: res.status, resultCode: rc, msgCode: errCode(msg), totalCount: total, bytes: text.length, ms: Date.now() - t0 };
+    } catch (e) {
+      return { name, status: 0, error: String(e?.name || 'Error').slice(0, 30), ms: Date.now() - t0 };
+    }
+  }));
+  return out;
+}
+
 // v262: ?burst=1 이면 경기 24곳을 한꺼번에(크론처럼 몰아서) 물어 초당 요청 한도에 걸리는지 본다.
 export async function GET(request) {
   const serviceKey = (process.env.MOLIT_SERVICE_KEY || '').trim();
   if (!serviceKey) return Response.json({ error: '서버 설정이 필요해요.' }, { status: 500 });
-  const burst = new URL(request.url).searchParams.get('burst') === '1';
+  const sp = new URL(request.url).searchParams;
+  if (sp.get('probe') === '1') {
+    const ymP = monthsToFetch().slice(-2)[0];
+    const results = await probe(serviceKey, ymP);
+    return Response.json({ ym: ymP, probe: true, results }, { headers: { 'Cache-Control': 'public, s-maxage=120' } });
+  }
+  const burst = sp.get('burst') === '1';
   const ym = monthsToFetch().slice(-2)[0];
   const started = Date.now();
   const codes = burst
