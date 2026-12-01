@@ -19,6 +19,7 @@ export default function MarketTab({
   setSelectedApt, marketSignals,
   styles,
   isRent = false, pinnedComplexes = [], // v247: 단지·지역 비교용
+  starredApts = [], compareSeed = 0, // v293: 관심 단지 → 단지 비교
   allTx = [], // v249: 실거래 리포트(불러온 기간 전체)
 }) {
   return (
@@ -97,6 +98,7 @@ export default function MarketTab({
           <MarketCompare
             view={analyticsView} rows={advancedAnalytics.rows} tx={advancedAnalytics.tx} isRent={isRent}
             selected={selected} pinnedComplexes={pinnedComplexes} setSelectedApt={setSelectedApt} styles={styles}
+            starredApts={starredApts} compareSeed={compareSeed}
           />
         </div>
       )}
