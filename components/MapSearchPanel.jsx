@@ -13,7 +13,7 @@ const fmtPrice = (v) => (Number.isFinite(v) ? (v >= 10000 ? `${(v / 10000).toFix
 export default function MapSearchPanel({
   complexes = [], regionGroups, sidoAggregates, regionLabel, onPickComplex, onPickRegion, onPickDong,
   summary, onCloseSummary, onOpenDashboard, palette, recent = null, onOpenTrade, recentOpen = false, onToggleRecent,
-  recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [], starPrices = null, onRemoveStar = null,
+  recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [], starPrices = null, onRemoveStar = null, onCompareStars = null,
 }) {
   const P = palette;
   const [query, setQuery] = useState('');
@@ -100,7 +100,16 @@ export default function MapSearchPanel({
       {/* v288: 관심 단지 ⭐(단지 상세의 별 버튼으로 넣고 뺀다) — 누르면 그 단지로 가서 상세를 연다 */}
       {!qOk && starredApts.length > 0 && onPickRecentView && (
         <div data-starred-apts="1" style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: P.textSecondary, marginBottom: 6 }}>⭐ 관심 단지 ({starredApts.length})</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: P.textSecondary }}>⭐ 관심 단지 ({starredApts.length})</span>
+            {/* v293: 관심 단지를 시장분석 "단지 비교"로 한 번에 */}
+            {onCompareStars && starredApts.length >= 2 && (
+              <button type="button" data-starred-compare="1" onClick={onCompareStars} title="관심 단지를 시장분석 단지 비교로 보내기(최대 8개)"
+                style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: P.accentDark || P.accent, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: '2px 0' }}>
+                📊 비교하기
+              </button>
+            )}
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {starredApts.map((r) => {
               const id = `${r.regionCode}|${r.dong}|${r.apt}`;
