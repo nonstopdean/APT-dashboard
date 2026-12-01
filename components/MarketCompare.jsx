@@ -149,7 +149,10 @@ const pill = (on) => ({
 });
 const toneOf = (v) => (v > 0 ? PALETTE.up : v < 0 ? PALETTE.down : PALETTE.textPrimary);
 
-function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, styles }) {
+// v293: 지도 "📊 비교하기"로 넘어온 차례(compareSeed)를 이미 담았는지 — 탭을 오가며 다시 그려져도 한 번만 담는다
+let seedApplied = 0;
+
+function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, styles, starredApts = [], compareSeed = 0 }) {
   const [picked, setPicked] = useState([]); // [{ key, apt, dong, regionCode }]
   const [query, setQuery] = useState('');
   const [pickMode, setPickMode] = useState('category'); // v280: 'category' | 'search'
@@ -166,6 +169,17 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
   const goResult = () => {
     setTimeout(() => { try { resultRef.current?.scrollIntoView({ block: 'start' }); /* v284: smooth는 일부 창에서 안 움직여 즉시 이동 */ } catch (e) { /* 무시 */ } }, 60);
   };
+  // v293: 관심 단지(⭐) 넣기 — 다른 지역 단지도 담긴다(표는 조회한 지역만, 아래 장기 추이는 모두)
+  const addStarred = () => (starredApts || []).forEach((s) => add({ key: keyOf({ ...s, dong: s.dong || '' }), apt: s.apt, dong: s.dong || '', regionCode: s.regionCode }));
+  React.useEffect(() => {
+    if (!compareSeed || compareSeed === seedApplied) return;
+    seedApplied = compareSeed;
+    setPicked([]);
+    addStarred();
+    setPickerOpen(false);
+    goResult();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compareSeed]);
 
   return (
     <div style={styles.card} className="ui-card" data-market-compare="complexes">
@@ -204,6 +218,9 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
         />}
         {(pinnedComplexes || []).length > 0 && (
           <button type="button" style={pill(false)} onClick={addPinned} disabled={picked.length >= MAX}>📊 비교함 단지 넣기 ({pinnedComplexes.length})</button>
+        )}
+        {(starredApts || []).length > 0 && (
+          <button type="button" data-add-starred="1" style={pill(false)} onClick={() => { addStarred(); goResult(); }} disabled={picked.length >= MAX}>⭐ 관심 단지 넣기 ({starredApts.length})</button>
         )}
         {picked.length > 0 && <button type="button" style={{ ...pill(false), background: 'transparent', color: PALETTE.textMuted }} onClick={() => setPicked([])}>모두 빼기</button>}
       </div>
