@@ -1547,6 +1547,7 @@ export default function HomeClient() {
   const [analyticsScope, setAnalyticsScope] = useState('region');
   const [analyticsPeriod, setAnalyticsPeriod] = useState('6'); // 3|6|12
   const [analyticsView, setAnalyticsView] = useState('overview'); // overview|compare|momentum|volume|highs
+  const [compareSeed, setCompareSeed] = useState(0); // v293: 지도 관심 단지 "📊 비교하기"를 누를 때마다 +1 → 단지 비교가 관심 단지를 담는다
 
   // 시장분석센터: 같은 데이터에서 가격 모멘텀·거래강도·신고가·고점대비 하락폭을 함께 계산한다.
   const advancedAnalytics = useMemo(() => {
@@ -3615,6 +3616,7 @@ export default function HomeClient() {
             starredApts={starredApts}
             starPrices={starPrices}
             onRemoveStar={toggleStarApt}
+            onCompareStars={() => { setCompareSeed((n) => n + 1); setAnalyticsView('complexes'); setViewMode('market'); }}
             onClearRecentViews={clearRecentViews}
             onPickRecentView={(r) => {
               setSearchRegion(null);
@@ -4201,6 +4203,7 @@ export default function HomeClient() {
           setSelectedApt={setSelectedApt} marketSignals={marketSignals}
           styles={styles}
           isRent={isRent} pinnedComplexes={pinnedComplexes} allTx={allTx}
+          starredApts={starredApts} compareSeed={compareSeed}
         />
       ) : viewMode === 'favorites' ? (
         <FavoritesTab
