@@ -2985,9 +2985,14 @@ export default function HomeClient() {
       d8: `${t.y}${String(t.m).padStart(2, '0')}${String(t.d).padStart(2, '0')}`, price: t.p, high: t.high, pm: t.pm,
     }));
     const d = String(dailyHighs.date || '');
+    // v300: 여러 구·시면 제목에 이름(3곳까지), 목록 위에 구·시 고르기 알약(건수 많은 순)
+    const byCode = new Map();
+    rows.forEach((r) => byCode.set(String(r.regionCode), (byCode.get(String(r.regionCode)) || 0) + 1));
+    const regions = [...byCode.entries()].sort((a, b) => b[1] - a[1]).map(([code, n]) => ({ code, n, label: labelFor(code) }));
+    const names = regions.map((g) => g.label);
     return {
-      rows, total: rows.length, highs: rows.filter((r) => r.high).length,
-      title: codes.size === 1 ? labelFor([...codes][0]) : `${codes.size}개 구·시`,
+      rows, total: rows.length, highs: rows.filter((r) => r.high).length, regions,
+      title: names.length <= 1 ? (names[0] || labelFor([...codes][0])) : names.length <= 3 ? names.join('·') : `${names[0]} 외 ${names.length - 1}곳`,
       dateLabel: d.length === 8 ? `${Number(d.slice(4, 6))}/${Number(d.slice(6, 8))}` : '최근',
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
