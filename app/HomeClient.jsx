@@ -1870,13 +1870,33 @@ export default function HomeClient() {
           const prev = map.get(key);
           if (!prev || h.p > prev.p) map.set(key, { p: h.p, pm: h.pm, ar: h.ar });
         });
+        // v297: 단지별 새로 공개된 거래(관심 단지 알약 NEW) — 리포트의 trades(비싼 순 최대 1500건)로 센다
+        const news = new Map();
+        (j?.report?.trades || []).forEach((t) => {
+          const key = `${t.c}|${t.g}|${t.a}`;
+          const prev = news.get(key) || { n: 0, p: 0, ar: null };
+          prev.n += 1;
+          if (t.p > prev.p) { prev.p = t.p; prev.ar = t.ar; }
+          news.set(key, prev);
+        });
         // v268: 지역별 새로 공개된 거래 수(지도 위 "신규 실거래" 알약)
-        setDailyHighs({ date: j?.report?.date || '', map, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
+        setDailyHighs({ date: j?.report?.date || '', map, news, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
       })
-      .catch(() => { if (!cancelled) setDailyHighs({ date: '', map: new Map(), byRegion: [] }); });
+      .catch(() => { if (!cancelled) setDailyHighs({ date: '', map: new Map(), news: new Map(), byRegion: [] }); });
     return () => { cancelled = true; };
   }, [viewMode, dailyHighs]);
   const dailyHighMap = dailyHighs?.map;
+  // v297: 관심 단지 중 최근 일일 신고(수도권)에 새 거래가 잡힌 단지 — key → { n, p, ar, high, date }
+  const starNews = useMemo(() => {
+    if (!starredApts.length || !dailyHighs?.news?.size) return null;
+    const m = new Map();
+    starredApts.forEach((r) => {
+      const key = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
+      const nw = dailyHighs.news.get(key);
+      if (nw) m.set(key, { ...nw, high: Boolean(dailyHighMap?.get(key)), date: dailyHighs.date });
+    });
+    return m.size ? m : null;
+  }, [starredApts, dailyHighs, dailyHighMap]);
 
   const mapComplexes = useMemo(() => {
     const seen = new Set();
@@ -3615,6 +3635,7 @@ export default function HomeClient() {
             recentViews={recentViews}
             starredApts={starredApts}
             starPrices={starPrices}
+            starNews={starNews}
             onRemoveStar={toggleStarApt}
             onCompareStars={() => { setCompareSeed((n) => n + 1); setAnalyticsView('complexes'); setViewMode('market'); }}
             onClearRecentViews={clearRecentViews}
