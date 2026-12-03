@@ -14,6 +14,7 @@ const LIMIT_MS = 25000;
 
 const errCode = (msg) => {
   if (!msg) return null;
+  if (/^\s*OK\s*$/i.test(String(msg))) return 'OK'; // v294: 실거래 정상 응답은 resultCode 000 + "OK"(전엔 "오류 응답"으로 잘못 보였다)
   const up = String(msg).match(/[A-Z_][A-Z0-9_ .]{3,60}/);
   return up ? up[0].trim().slice(0, 60) : '오류 응답';
 };
