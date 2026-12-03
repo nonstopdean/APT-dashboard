@@ -651,7 +651,7 @@ export default function MapTab({
         {/* v268: 밸류맵의 "OO동 신규 실거래" 알약처럼 — 지금 화면에 걸친 구·시의 최근 일일 신고(새로 공개된 거래) 수. 누르면 일일 신고 화면 */}
         {dailyPill && dailyPill.n > 0 && (
           <button type="button" data-daily-pill="1" onClick={dailyPill.onClick}
-            title="국토부에 새로 공개된(그날 신고된) 매매 거래예요. 누르면 수도권 일일 신고 화면으로 가요."
+            title="국토부에 새로 공개된(그날 신고된) 매매 거래예요. 누르면 왼쪽에 그 거래 목록이 나와요."
             style={{
               position: 'absolute', left: `calc(50% - ${selectedApt ? detailInset / 2 : 0}px)`, top: 66, transform: 'translateX(-50%)', zIndex: 19,
               display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${PALETTE.border}`, borderRadius: 999,
