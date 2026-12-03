@@ -14,9 +14,15 @@ export default function MapSearchPanel({
   complexes = [], regionGroups, sidoAggregates, regionLabel, onPickComplex, onPickRegion, onPickDong,
   summary, onCloseSummary, onOpenDashboard, palette, recent = null, onOpenTrade, recentOpen = false, onToggleRecent,
   recentViews = [], onPickRecentView, onClearRecentViews, starredApts = [], starPrices = null, onRemoveStar = null, onCompareStars = null, starNews = null,
+  dailyList = null, onCloseDailyList = null, onOpenDailyReport = null, onPickDailyTrade = null,
 }) {
   const P = palette;
   const [query, setQuery] = useState('');
+  const [dailySort, setDailySort] = useState('price'); // v299: 'price' | 'date' | 'high'
+  const [dailyLimit, setDailyLimit] = useState(15);
+  // v299: 다른 구 목록을 열면 처음 상태로
+  const dailySig = dailyList ? `${dailyList.title}|${dailyList.total}` : '';
+  useEffect(() => { setDailySort('price'); setDailyLimit(15); }, [dailySig]);
   const [recentSort, setRecentSort] = useState('date'); // v267: 'date' | 'price'
   const [recentLimit, setRecentLimit] = useState(15);
   const [remote, setRemote] = useState({ q: '', rows: [], dongs: [], loading: false, error: '' });
@@ -96,6 +102,76 @@ export default function MapSearchPanel({
           지도를 움직이면 화면 안 단지가 자동으로 보여요.
         </p>
       )}
+
+      {/* v299: 지도 위 "NEW 신규 실거래" 알약을 누르면 — 그 구·시의 최근 일일 신고에 새로 공개된 매매 거래(부동산플래닛 "오늘 올라온 실거래"처럼) */}
+      {!qOk && dailyList && (() => {
+        const rows = dailySort === 'high'
+          ? dailyList.rows.filter((r) => r.high)
+          : dailySort === 'date' ? [...dailyList.rows].sort((a, b) => (b.d8 > a.d8 ? 1 : b.d8 < a.d8 ? -1 : b.price - a.price)) : dailyList.rows;
+        const pill = (on) => ({
+          border: 'none', borderRadius: 999, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+          background: on ? P.accent : P.accentSoft, color: on ? '#fff' : P.accentDark,
+        });
+        const d8 = (s) => `${s.slice(2, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`;
+        return (
+          <div data-daily-list="1" style={{ marginTop: 12, border: `1.5px solid ${P.accent}`, borderRadius: 12, padding: 10, background: P.accentSoft }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#fff', background: P.up, borderRadius: 999, padding: '2px 7px' }}>NEW</span>
+              <b style={{ fontSize: 13.5, color: P.textPrimary, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {dailyList.title} {dailyList.dateLabel} 새로 공개된 실거래
+              </b>
+              {onCloseDailyList && (
+                <button type="button" data-daily-list-close="1" aria-label="새로 공개된 실거래 닫기" onClick={onCloseDailyList}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 13, color: P.textMuted, padding: '2px 4px' }}>✕</button>
+              )}
+            </div>
+            <div style={{ fontSize: 11, color: P.textSecondary, margin: '3px 0 8px' }}>
+              매매 {dailyList.total.toLocaleString()}건{dailyList.highs > 0 && <span style={{ color: P.up, fontWeight: 700 }}> · 신고가 {dailyList.highs}건</span>} · 국토부에 그날 새로 올라온 거래
+            </div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+              <button type="button" data-daily-sort="price" style={pill(dailySort === 'price')} onClick={() => { setDailySort('price'); setDailyLimit(15); }}>가격순</button>
+              <button type="button" data-daily-sort="date" style={pill(dailySort === 'date')} onClick={() => { setDailySort('date'); setDailyLimit(15); }}>계약일순</button>
+              {dailyList.highs > 0 && (
+                <button type="button" data-daily-sort="high" style={pill(dailySort === 'high')} onClick={() => { setDailySort('high'); setDailyLimit(15); }}>🔺 신고가만</button>
+              )}
+            </div>
+            <div style={{ border: `1px solid ${P.border}`, borderRadius: 10, background: '#fff', overflow: 'hidden' }}>
+              {rows.slice(0, dailyLimit).map((r, i) => (
+                <button key={`${r.key}|${r.d8}|${r.floor}|${r.price}|${i}`} type="button" data-daily-row="1" onClick={() => onPickDailyTrade?.(r)}
+                  title={r.high && r.pm ? `신고가 · 이전 최고 ${fmtPrice(r.pm)}` : undefined}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '9px 12px', border: 'none', borderTop: i ? `1px solid ${P.border}` : 'none', background: 'transparent', cursor: 'pointer' }}>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                      <b style={{ fontSize: 12.5, color: P.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.apt}</b>
+                      {r.high && <span style={{ flexShrink: 0, fontSize: 9, fontWeight: 800, color: '#fff', background: P.up, borderRadius: 4, padding: '1px 4px' }}>🔺신고가</span>}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 10.5, color: P.textMuted, marginTop: 2 }}>
+                      {r.dong} · {Math.round(r.area)}㎡{r.floor != null && r.floor !== '' ? ` · ${r.floor}층` : ''} · 계약 {d8(r.d8)}
+                    </span>
+                  </span>
+                  <span style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <b style={{ display: 'block', fontSize: 13, color: P.accentDark, whiteSpace: 'nowrap' }}>{fmtPrice(r.price)}</b>
+                    {r.high && r.pm ? <span style={{ display: 'block', fontSize: 10, color: P.textMuted, whiteSpace: 'nowrap' }}>전 {fmtPrice(r.pm)}</span> : null}
+                  </span>
+                </button>
+              ))}
+              {rows.length === 0 && <div style={{ fontSize: 12, color: P.textMuted, padding: '12px' }}>표시할 거래가 없어요.</div>}
+            </div>
+            {rows.length > dailyLimit && (
+              <button type="button" onClick={() => setDailyLimit((n) => n + 20)}
+                style={{ marginTop: 6, width: '100%', border: 'none', borderRadius: 10, padding: '8px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: '#fff', color: P.accentDark }}>
+                더 보기 ({rows.length - dailyLimit}건 남음)
+              </button>
+            )}
+            {onOpenDailyReport && (
+              <button type="button" data-daily-list-report="1" onClick={onOpenDailyReport}
+                style={{ marginTop: 6, width: '100%', border: `1px solid ${P.accent}`, borderRadius: 10, padding: '8px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: '#fff', color: P.accent }}>
+                수도권 일일 신고 전체 보기 ›
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* v288: 관심 단지 ⭐(단지 상세의 별 버튼으로 넣고 뺀다) — 누르면 그 단지로 가서 상세를 연다 */}
       {!qOk && starredApts.length > 0 && onPickRecentView && (
