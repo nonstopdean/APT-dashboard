@@ -176,6 +176,7 @@
 - **v295**: 일일 신고가 여러 날치인지 표시. 크론이 지역별 전날 저장본 날짜(`seen.at`)를 perRegion.since로 넘기고 리포트 `since`(가장 많은 값)·stats `sn` 저장. 화면은 since(없으면 그 앞 정상 리포트 날짜)와 2일 이상 차이 나면 "⚠️ N월 N일 리포트 이후 N일 동안…" 안내, 추이 그래프 날짜에 "(N일치)". 국토부 장애는 11/28~11/29, 11/30 리포트 = 11/27 이후 3일치(705건). v294 줄의 "12/3 복구"는 확인한 날이고 실제 복구는 11/30.
 - **v296**: 단지 비교 폰(560px 이하, matchMedia `narrow`)은 표 대신 단지 카드(`data-compare-card`, 이름·지역·건수 + 최근 거래/평균 평당가/평당가 변화/최고 평당가 2×2). 표는 6칸 중 3칸만 보였다. 표·카드는 `cmpRows`를 같이 씀.
 - **v297**: 관심 단지 알약에 최근 일일 신고(수도권 매매)의 새 거래 배지 — HomeClient가 지도 탭에서 받는 `/api/daily-report`의 trades로 `dailyHighs.news`(키 지역|동|단지 → 건수·최고가) → `starNews` → MapSearchPanel "NEW N"(파랑)/"신고가"(빨강) 배지·머리 "· N곳 새 신고"·마우스 설명. trades는 비싼 순 최대 1500건이라 아주 많은 날엔 싼 거래가 빠질 수 있음.
+- **v298**: 단지 상세 실거래(매매 탭, 아파트)에 최근 일일 신고 새 거래 — `dailyHighs.news`에 거래별 list(최대 30, highs와 같은 거래면 high·pm) → HomeClient `detailNews` → ComplexDetail → ComplexTradePanel `dailyNews`. 위에 "🆕 M/D 새로 공개된 신고 N건" 상자(`data-trade-news`, 누르면 그 평형), 내역 줄은 날짜·면적·층·가격(`newSig`)이 같으면 NEW/신고가 배지(`data-trade-row-new`).
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
