@@ -44,6 +44,9 @@ const ymdShort = (t) => `${String(t.year).slice(2)}.${String(t.month).padStart(2
 const shortPrice = (t, mode) => (mode === 'wolse'
   ? `${fmtEok(t.deposit, 2)}/${Math.round(t.monthlyRent || 0).toLocaleString()}`
   : fmtEok(priceOfDeal(t, mode), 2));
+// v298: 최근 일일 신고의 새 거래를 내역에서 찾는 열쇠(날짜·면적·층·가격)
+const newSig = (y, m, d, ar, f, p) => `${Number(y)}.${Number(m)}.${Number(d)}|${Math.round(Number(ar) * 100)}|${f == null || f === '' ? '' : Number(f)}|${Math.round(Number(p))}`;
+const newBadge = (high) => ({ display: 'inline-block', marginLeft: 6, fontSize: 9.5, fontWeight: 800, color: '#fff', background: high ? '#EF4444' : BLUE.primary, borderRadius: 4, padding: '1px 4px', verticalAlign: 1 });
 const unitText = (t) => `${t.aptDong ? `${t.aptDong}동 ` : ''}${floorOf(t) != null ? `${floorOf(t)}층` : ''}`.trim();
 
 function TipBox({ active, payload }) {
@@ -59,7 +62,7 @@ function TipBox({ active, payload }) {
 
 export default function ComplexTradePanel({
   selectedApt, aptHistory, aptHistoryLoading, aptHistoryFullRange, loadFullAptHistory,
-  isRent, tradeEndpoint, rentEndpoint,
+  isRent, tradeEndpoint, rentEndpoint, dailyNews = null,
 }) {
   const currentType = isRent ? 'rent' : 'trade';
   const aptKey = `${selectedApt.regionCode}|${selectedApt.dong}|${selectedApt.apt}`;
@@ -176,6 +179,16 @@ export default function ComplexTradePanel({
   const kindName = deal === 'trade' ? '매매' : rentKind === 'jeonse' ? '전세' : '월세';
   const pyeongLabel = v.pyeong === 'all' ? '전체 평형' : `${v.pyeong}평`;
   const waiting = loading && !rows.length;
+  // v298: 최근 일일 신고(수도권 아파트 매매)에 새로 공개된 이 단지 거래 — 매매 탭에서만
+  const newList = deal === 'trade' && dailyNews?.list?.length ? dailyNews.list : null;
+  const newMap = useMemo(() => {
+    if (!newList) return null;
+    const m = new Map();
+    newList.forEach((x) => m.set(newSig(x.y, x.m, x.d, x.ar, x.f, x.p), x));
+    return m;
+  }, [newList]);
+  const newOf = (t) => (newMap ? newMap.get(newSig(t.year, t.month, t.day, t.area, floorOf(t), priceOfDeal(t, 'trade'))) : null);
+  const newDay = dailyNews?.date ? `${Number(String(dailyNews.date).slice(4, 6))}/${Number(String(dailyNews.date).slice(6, 8))}` : '';
 
   return (
     <div data-trade-panel="1" style={{ color: BLUE.ink }}>
@@ -314,6 +327,30 @@ export default function ComplexTradePanel({
         {needFull && !fullRange && loading && <span style={{ color: BLUE.primary, fontWeight: 700 }}>오래된 기록 불러오는 중…</span>}
       </div>
 
+      {/* v298: 최근 일일 신고에 새로 공개된 거래 — 누르면 그 평형으로 */}
+      {newList && (
+        <div data-trade-news="1" style={{ marginBottom: 16, border: `1px solid ${BLUE.line}`, borderRadius: 14, padding: '10px 12px', background: BLUE.softer }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: BLUE.ink, marginBottom: 6 }}>
+            🆕 {newDay} 새로 공개된 신고 {newList.length}건
+            {newList.some((x) => x.high) && <span style={newBadge(true)}>신고가</span>}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {newList.slice(0, 8).map((x, i) => (
+              <button
+                key={i} type="button" data-trade-news-item="1"
+                onClick={() => { setPyeongSel(String(supplyPyeong(x.ar))); resetUnit(); }}
+                title={`계약 ${x.y}.${String(x.m).padStart(2, '0')}.${String(x.d).padStart(2, '0')} · 전용 ${x.ar}㎡${x.f != null && x.f !== '' ? ` · ${x.f}층` : ''}${x.high && x.pm ? ` · 이전 최고 ${fmtEok(x.pm, 2)}` : ''}`}
+                style={{ border: 'none', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, cursor: 'pointer', background: '#fff', color: BLUE.ink, boxShadow: `inset 0 0 0 1px ${x.high ? '#FCA5A5' : BLUE.line}` }}
+              >
+                <b>{fmtEok(x.p, 2)}</b> · {supplyPyeong(x.ar)}평{x.f != null && x.f !== '' ? ` ${x.f}층` : ''} · {x.m}/{x.d}
+                {x.high && <span style={{ marginLeft: 4, color: '#EF4444', fontWeight: 800 }}>🔺</span>}
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준 · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
+        </div>
+      )}
+
       {/* v292: 평형별 한눈에 — 줄을 누르면 위 그래프·아래 내역이 그 평형으로 */}
       {!waiting && v.byP.length > 1 && (
         <div data-pyeong-summary="1" style={{ marginBottom: 16 }}>
@@ -351,10 +388,16 @@ export default function ComplexTradePanel({
             <span style={{ fontSize: 11.5, fontWeight: 700, color: BLUE.primary }}>{v.unitRows.length.toLocaleString()}건</span>
           </div>
           <div data-trade-list="1" style={{ border: `1px solid ${BLUE.line}`, borderRadius: 14, overflow: 'hidden', background: '#fff' }}>
-            {v.unitRows.slice(0, limit).map((t, i) => (
-              <div key={i} data-trade-row="1" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderTop: i ? `1px solid ${BLUE.tag}` : 'none' }}>
+            {v.unitRows.slice(0, limit).map((t, i) => {
+              const nw = newOf(t);
+              return (
+              <div key={i} data-trade-row="1" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderTop: i ? `1px solid ${BLUE.tag}` : 'none', background: nw ? BLUE.softer : undefined }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: BLUE.ink }}>{ymd(t)}</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: BLUE.ink }}>
+                    {ymd(t)}
+                    {nw && <span data-trade-row-new="1" title={`${newDay} 일일 신고에서 새로 공개된 거래`} style={newBadge(false)}>NEW</span>}
+                    {nw?.high && <span data-trade-row-high="1" title={nw.pm ? `이전 최고 ${fmtEok(nw.pm, 2)}` : '신고가'} style={newBadge(true)}>신고가</span>}
+                  </div>
                   <div style={{ marginTop: 3 }}>
                     <span style={tag}>{supplyPyeong(t.area)}평 · {Math.round(t.area)}㎡</span>
                     {unitText(t) && <span style={tag}>{unitText(t)}</span>}
@@ -362,7 +405,8 @@ export default function ComplexTradePanel({
                 </div>
                 <b style={{ fontSize: 14.5, whiteSpace: 'nowrap', color: BLUE.ink, letterSpacing: '-0.01em' }}>{dealPriceText(t, deal)}</b>
               </div>
-            ))}
+              );
+            })}
             {!loading && v.unitRows.length === 0 && (
               <div style={{ fontSize: 12, color: BLUE.muted, padding: '14px 12px' }}>{v.pRows.length ? '고른 동·층의 거래가 없어요.' : '표시할 거래가 없어요.'}</div>
             )}
