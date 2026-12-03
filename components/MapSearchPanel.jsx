@@ -22,7 +22,8 @@ export default function MapSearchPanel({
   const [dailyLimit, setDailyLimit] = useState(15);
   // v299: 다른 구 목록을 열면 처음 상태로
   const dailySig = dailyList ? `${dailyList.title}|${dailyList.total}` : '';
-  useEffect(() => { setDailySort('price'); setDailyLimit(15); }, [dailySig]);
+  const [dailyRegion, setDailyRegion] = useState('all'); // v300: 여러 구·시일 때 한 곳만
+  useEffect(() => { setDailySort('price'); setDailyLimit(15); setDailyRegion('all'); }, [dailySig]);
   const [recentSort, setRecentSort] = useState('date'); // v267: 'date' | 'price'
   const [recentLimit, setRecentLimit] = useState(15);
   const [remote, setRemote] = useState({ q: '', rows: [], dongs: [], loading: false, error: '' });
@@ -105,9 +106,11 @@ export default function MapSearchPanel({
 
       {/* v299: 지도 위 "NEW 신규 실거래" 알약을 누르면 — 그 구·시의 최근 일일 신고에 새로 공개된 매매 거래(부동산플래닛 "오늘 올라온 실거래"처럼) */}
       {!qOk && dailyList && (() => {
+        const multi = (dailyList.regions || []).length > 1;
+        const base = multi && dailyRegion !== 'all' ? dailyList.rows.filter((r) => String(r.regionCode) === dailyRegion) : dailyList.rows;
         const rows = dailySort === 'high'
-          ? dailyList.rows.filter((r) => r.high)
-          : dailySort === 'date' ? [...dailyList.rows].sort((a, b) => (b.d8 > a.d8 ? 1 : b.d8 < a.d8 ? -1 : b.price - a.price)) : dailyList.rows;
+          ? base.filter((r) => r.high)
+          : dailySort === 'date' ? [...base].sort((a, b) => (b.d8 > a.d8 ? 1 : b.d8 < a.d8 ? -1 : b.price - a.price)) : base;
         const pill = (on) => ({
           border: 'none', borderRadius: 999, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer',
           background: on ? P.accent : P.accentSoft, color: on ? '#fff' : P.accentDark,
@@ -128,6 +131,19 @@ export default function MapSearchPanel({
             <div style={{ fontSize: 11, color: P.textSecondary, margin: '3px 0 8px' }}>
               매매 {dailyList.total.toLocaleString()}건{dailyList.highs > 0 && <span style={{ color: P.up, fontWeight: 700 }}> · 신고가 {dailyList.highs}건</span>} · 국토부에 그날 새로 올라온 거래
             </div>
+            {multi && (
+              <div data-daily-regions="1" style={{ display: 'flex', gap: 5, marginBottom: 6, overflowX: 'auto', scrollbarWidth: 'none' }}>
+                {[{ code: 'all', label: '전체', n: dailyList.total }, ...dailyList.regions].map((g) => {
+                  const on = dailyRegion === g.code;
+                  return (
+                    <button key={g.code} type="button" data-daily-region={g.code} onClick={() => { setDailyRegion(g.code); setDailyLimit(15); }}
+                      style={{ flexShrink: 0, border: `1px solid ${on ? P.accentDark : P.border}`, borderRadius: 999, padding: '3px 9px', fontSize: 11, fontWeight: on ? 800 : 600, cursor: 'pointer', background: on ? P.accentDark : '#fff', color: on ? '#fff' : P.textSecondary, whiteSpace: 'nowrap' }}>
+                      {g.label} {g.n}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
               <button type="button" data-daily-sort="price" style={pill(dailySort === 'price')} onClick={() => { setDailySort('price'); setDailyLimit(15); }}>가격순</button>
               <button type="button" data-daily-sort="date" style={pill(dailySort === 'date')} onClick={() => { setDailySort('date'); setDailyLimit(15); }}>계약일순</button>
