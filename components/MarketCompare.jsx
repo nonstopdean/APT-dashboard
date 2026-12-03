@@ -201,6 +201,22 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingSig, pStart, pEnd, isRent]);
+  // v296: 표·카드가 같이 쓰는 줄 계산, 폰 폭 판단
+  const cmpRows = picked.map((c, i) => {
+    const own = rowByKey.has(c.key);
+    const ex = own ? null : extra[extraKey(c)];
+    const r = own ? complexCompareStats(tx, c.key, isRent) : ex?.rows ? complexCompareStats(ex.rows, c.key, isRent) : null;
+    return { c, i, ex, r };
+  });
+  const [narrow, setNarrow] = useState(false);
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 560px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    if (mq.addEventListener) mq.addEventListener('change', on); else mq.addListener(on);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', on); else mq.removeListener(on); };
+  }, []);
   // v293: 관심 단지(⭐) 넣기 — 다른 지역 단지도 담긴다(표는 조회한 지역만, 아래 장기 추이는 모두)
   const addStarred = () => (starredApts || []).forEach((s) => add({ key: keyOf({ ...s, dong: s.dong || '' }), apt: s.apt, dong: s.dong || '', regionCode: s.regionCode }));
   React.useEffect(() => {
@@ -277,15 +293,50 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
         ))}
         {picked.length === 0 && <span style={{ fontSize: 12, color: PALETTE.textMuted }}>아직 고른 단지가 없어요. 위 목록에서 누르거나 이름으로 찾아 2개 이상 담아 보세요.</span>}
       </div>
-      {picked.length > 0 && (
+      {picked.length > 0 && narrow && (
+        // v296: 폰(560px 이하)은 표가 옆으로 넘쳐 6칸 중 3칸만 보였다 → 단지마다 카드(2×2 숫자)
+        <div data-compare-cards="1" style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
+          {cmpRows.map(({ c, i, ex, r }) => (
+            <div key={c.key} data-compare-card="1" style={{ border: `1px solid ${PALETTE.border}`, borderLeft: `4px solid ${LINE_COLORS[i % LINE_COLORS.length]}`, borderRadius: 10, padding: '9px 11px', background: '#fff' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, cursor: 'pointer' }} onClick={() => setSelectedApt({ apt: c.apt, dong: c.dong, regionCode: c.regionCode })}>
+                <b style={{ fontSize: 13.5, color: LINE_COLORS[i % LINE_COLORS.length], minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{labels[i]}</b>
+                <span style={{ fontSize: 10.5, color: PALETTE.textMuted, whiteSpace: 'nowrap' }}>{labelFor(c.regionCode)} {c.dong}</span>
+                {r && r.count ? <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: PALETTE.textSecondary, whiteSpace: 'nowrap' }}>{r.count}건</span> : null}
+              </div>
+              {r && r.count ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 10px', marginTop: 7 }}>
+                  {[
+                    ['최근 거래', r.latest ? fmtWon(r.latest.price) : '-', r.latest ? `${supplyPyeong(r.latest.area)}평 · ${r.latest.ymd}` : ''],
+                    ['평균 평당가', r.avgUnit ? fmtManwon(Math.round(r.avgUnit)) : '-', ''],
+                    ['평당가 변화', r.changePct != null ? fmtPct(r.changePct) : '표본 부족', '', r.changePct != null ? toneOf(r.changePct) : PALETTE.textMuted],
+                    ['최고 평당가', r.maxUnit ? fmtManwon(Math.round(r.maxUnit)) : '-', ''],
+                  ].map(([l, v, sub, color]) => (
+                    <div key={l} style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 10, color: PALETTE.textMuted, fontWeight: 600 }}>{l}</div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: color || PALETTE.textPrimary }}>{v}</div>
+                      {sub && <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{sub}</div>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 5 }}>
+                  {ex?.loading ? '이 단지 거래를 불러오는 중…' : ex?.error ? '거래를 불러오지 못했어요 (아래 장기 추이는 나와요)' : '분석기간에 거래가 없어요 (아래 장기 추이는 나와요)'}
+                </div>
+              )}
+              {ex?.rows && <div style={{ fontSize: 9.5, color: PALETTE.textMuted, marginTop: 4 }}>조회 지역 밖이라 이 단지만 따로 불러왔어요</div>}
+            </div>
+          ))}
+          <p style={{ fontSize: 10, color: PALETTE.textMuted, margin: 0 }}>
+            평형이 섞여도 왜곡되지 않게 평당가로 비교해요. 평당가 변화 = 분석기간 앞 절반 → 뒤 절반 평균(양쪽 2건 이상).
+          </p>
+        </div>
+      )}
+      {picked.length > 0 && !narrow && (
         <div style={{ overflowX: 'auto', marginBottom: 16 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }} data-compare-table="complexes">
             <thead><tr>{['단지', '최근 거래', '평균 평당가', '평당가 변화', '최고 평당가', '거래'].map((h) => <th key={h} style={styles.th}>{h}</th>)}</tr></thead>
             <tbody>
-              {picked.map((c, i) => {
-                const own = rowByKey.has(c.key);
-                const ex = own ? null : extra[extraKey(c)];
-                const r = own ? complexCompareStats(tx, c.key, isRent) : ex?.rows ? complexCompareStats(ex.rows, c.key, isRent) : null;
+              {cmpRows.map(({ c, i, ex, r }) => {
                 return (
                   <tr key={c.key}>
                     <td style={{ ...styles.td, cursor: 'pointer' }} onClick={() => setSelectedApt({ apt: c.apt, dong: c.dong, regionCode: c.regionCode })}>
