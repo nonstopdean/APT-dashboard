@@ -10,6 +10,7 @@ import {
   COMPARE_SORTS, COMPARE_SIZES, categoryRows, categoryGroups, compareUnitOf, sizeBuckets,
 } from '../lib/market-compare';
 import { supplyPyeong } from '../lib/pyeong';
+import { complexRowsFromApi } from '../lib/complex-trades';
 import LongCompare from './LongCompare';
 
 // v280: 단지 비교 "카테고리로 고르기" — 지역 → 동 → 평형대 → 기준을 눌러 목록에서 담는다(이름을 몰라도 고를 수 있게).
@@ -152,7 +153,15 @@ const toneOf = (v) => (v > 0 ? PALETTE.up : v < 0 ? PALETTE.down : PALETTE.textP
 // v293: 지도 "📊 비교하기"로 넘어온 차례(compareSeed)를 이미 담았는지 — 탭을 오가며 다시 그려져도 한 번만 담는다
 let seedApplied = 0;
 
-function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, styles, starredApts = [], compareSeed = 0 }) {
+// v294: 'YYYYMM'에 n개월 더하기
+const ymAdd = (ym, n) => {
+  const y = Number(String(ym).slice(0, 4));
+  const m = Number(String(ym).slice(4, 6)) - 1 + n;
+  const d = new Date(y, m, 1);
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, styles, starredApts = [], compareSeed = 0, periodStart = null, periodMonths = 6 }) {
   const [picked, setPicked] = useState([]); // [{ key, apt, dong, regionCode }]
   const [query, setQuery] = useState('');
   const [pickMode, setPickMode] = useState('category'); // v280: 'category' | 'search'
@@ -169,6 +178,29 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
   const goResult = () => {
     setTimeout(() => { try { resultRef.current?.scrollIntoView({ block: 'start' }); /* v284: smooth는 일부 창에서 안 움직여 즉시 이동 */ } catch (e) { /* 무시 */ } }, 60);
   };
+  // v294: 조회한 지역 밖 단지(관심 단지 등)는 분석기간 거래를 그 단지만 따로 받아 표를 채운다(서버가 apt·dong으로 걸러 줌)
+  const [extra, setExtra] = useState({}); // `${key}|${start}|${end}|${rent}` → { rows } | { loading } | { error }
+  const pStart = /^\d{6}$/.test(String(periodStart || '')) ? String(periodStart) : null;
+  const pEnd = pStart ? ymAdd(pStart, periodMonths - 1) : null;
+  const extraKey = (c) => `${c.key}|${pStart}|${pEnd}|${isRent ? 1 : 0}`;
+  const missingSig = picked.filter((c) => !rowByKey.has(c.key)).map((c) => c.key).join('§');
+  React.useEffect(() => {
+    if (!pStart) return;
+    picked.filter((c) => !rowByKey.has(c.key)).forEach((c) => {
+      const k = extraKey(c);
+      if (extra[k]) return;
+      setExtra((e) => ({ ...e, [k]: { loading: true } }));
+      fetch(`${isRent ? '/api/rents' : '/api/trades'}?codes=${c.regionCode}&start=${pStart}&end=${pEnd}&apt=${encodeURIComponent(c.apt)}&dong=${encodeURIComponent(c.dong)}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http'))))
+        .then((j) => {
+          let got = complexRowsFromApi(j, c.regionCode, c.apt, c.dong);
+          if (isRent) got = got.filter((t) => t.isJeonse);
+          setExtra((e) => ({ ...e, [k]: { rows: got } }));
+        })
+        .catch(() => setExtra((e) => ({ ...e, [k]: { error: true } })));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingSig, pStart, pEnd, isRent]);
   // v293: 관심 단지(⭐) 넣기 — 다른 지역 단지도 담긴다(표는 조회한 지역만, 아래 장기 추이는 모두)
   const addStarred = () => (starredApts || []).forEach((s) => add({ key: keyOf({ ...s, dong: s.dong || '' }), apt: s.apt, dong: s.dong || '', regionCode: s.regionCode }));
   React.useEffect(() => {
@@ -251,12 +283,14 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
             <thead><tr>{['단지', '최근 거래', '평균 평당가', '평당가 변화', '최고 평당가', '거래'].map((h) => <th key={h} style={styles.th}>{h}</th>)}</tr></thead>
             <tbody>
               {picked.map((c, i) => {
-                const r = rowByKey.get(c.key) ? complexCompareStats(tx, c.key, isRent) : null;
+                const own = rowByKey.has(c.key);
+                const ex = own ? null : extra[extraKey(c)];
+                const r = own ? complexCompareStats(tx, c.key, isRent) : ex?.rows ? complexCompareStats(ex.rows, c.key, isRent) : null;
                 return (
                   <tr key={c.key}>
                     <td style={{ ...styles.td, cursor: 'pointer' }} onClick={() => setSelectedApt({ apt: c.apt, dong: c.dong, regionCode: c.regionCode })}>
                       <b style={{ color: LINE_COLORS[i % LINE_COLORS.length] }}>{labels[i]}</b>
-                      <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{labelFor(c.regionCode)} {c.dong}</div>
+                      <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{labelFor(c.regionCode)} {c.dong}{ex?.rows ? ' · 따로 불러옴' : ''}</div>
                     </td>
                     {r && r.count ? (
                       <>
@@ -270,7 +304,9 @@ function ComplexCompare({ rows, tx, isRent, pinnedComplexes, setSelectedApt, sty
                         <td style={styles.td}>{r.count}건</td>
                       </>
                     ) : (
-                      <td colSpan={5} style={{ ...styles.td, color: PALETTE.textMuted }}>분석기간에 거래가 없어요 (아래 장기 추이는 나와요)</td>
+                      <td colSpan={5} style={{ ...styles.td, color: PALETTE.textMuted }}>
+                        {ex?.loading ? '이 단지 거래를 불러오는 중…' : ex?.error ? '거래를 불러오지 못했어요 (아래 장기 추이는 나와요)' : '분석기간에 거래가 없어요 (아래 장기 추이는 나와요)'}
+                      </td>
                     )}
                   </tr>
                 );
