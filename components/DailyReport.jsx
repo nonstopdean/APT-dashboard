@@ -19,6 +19,12 @@ const pill = (on) => ({
 const tag = { display: 'inline-block', fontSize: 10, fontWeight: 700, color: '#fff', background: PALETTE.up, borderRadius: 4, padding: '1px 5px', marginLeft: 4, verticalAlign: 'middle' };
 const fmtDate = (d) => (d ? `${Number(String(d).slice(4, 6))}월 ${Number(String(d).slice(6, 8))}일` : '-');
 const fmtD8 = (n) => { const s = String(n || ''); return s.length === 8 ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}` : '-'; };
+// v295: YYYYMMDD 두 날짜 사이 일수(b - a). 국토부 장애 뒤 리포트는 여러 날치가 한꺼번에 잡혀 이걸로 알린다.
+const dayGap = (a, b) => {
+  const toT = (s) => { const x = String(s || ''); return x.length === 8 ? Date.UTC(+x.slice(0, 4), +x.slice(4, 6) - 1, +x.slice(6, 8)) : NaN; };
+  const g = Math.round((toT(b) - toT(a)) / 86400000);
+  return Number.isFinite(g) ? g : null;
+};
 const ymdOf = (t) => `${t.y}.${String(t.m).padStart(2, '0')}.${String(t.d).padStart(2, '0')}`;
 // v263: 지역 필터 — 지역코드 앞 두 자리로 시·도(11 서울, 28 인천, 41 경기)
 const SIDO_PREFIX = { 서울: '11', 인천: '28', 경기: '41' };
@@ -85,8 +91,13 @@ export default function DailyReport({ setSelectedApt, styles }) {
   const topHigh = r ? [...(r.byRegion || [])].filter((g) => g.h > 0).sort((a, b) => b.h - a.h)[0] : null;
   // v257: 날짜별 추이(최근 30일, 오래된 날부터)
   // v271: 국토부 장애로 전부 실패한 날(신고 0·실패 있음)은 추이에서 뺀다(0으로 보이면 거래가 없던 날로 오해)
-  const series = [...(data.stats || [])].filter((s) => !(s.t === 0 && s.f > 0)).slice(0, 30).reverse().map((s) => ({
-    day: `${Number(String(s.d).slice(4, 6))}/${Number(String(s.d).slice(6, 8))}`,
+  // v295: 비교 기준 날짜 — 리포트에 since가 있으면 그것, 없으면(12/3 이전 저장분) 그 앞 정상 리포트 날짜
+  const okStats = [...(data.stats || [])].filter((s) => !(s.t === 0 && s.f > 0));
+  const sinceOf = (d, sn) => sn || okStats.find((s) => String(s.d) < String(d))?.d || null;
+  const rSince = r ? sinceOf(r.date, r.since) : null;
+  const rGap = r && rSince ? dayGap(rSince, r.date) : null;
+  const series = okStats.slice(0, 30).reverse().map((s) => ({
+    day: `${Number(String(s.d).slice(4, 6))}/${Number(String(s.d).slice(6, 8))}${(() => { const g = dayGap(sinceOf(s.d, s.sn), s.d); return g > 1 ? `(${g}일치)` : ''; })()}`,
     서울: s.s?.서울 || 0, 인천: s.s?.인천 || 0, 경기: s.s?.경기 || 0, 신고가: s.h || 0, 합계: s.t || 0,
   }));
 
@@ -125,6 +136,11 @@ export default function DailyReport({ setSelectedApt, styles }) {
               {topHigh && <> 신고가는 <b>{labelFor(topHigh.code)}</b>에서 {topHigh.h}건으로 가장 많았어요.</>}
               {r.trades?.[0] && <> 가장 비싸게 신고된 거래는 <b>{labelFor(r.trades[0].c)} {r.trades[0].a}</b> 전용 {Math.round(r.trades[0].ar)}㎡ <b>{fmtWon(r.trades[0].p)}</b>이에요.</>}
             </p>
+            {rGap > 1 && (
+              <p data-daily-gap="1" style={{ fontSize: 12, lineHeight: 1.6, margin: '8px 0 0', padding: '8px 10px', borderRadius: 8, background: '#FFF7E0', color: '#7A5200' }}>
+                ⚠️ 이 리포트는 <b>{fmtDate(rSince)} 리포트 이후 {rGap}일 동안</b> 공개된 신고를 한꺼번에 센 거예요(그사이 국토부 서버 장애 등으로 리포트를 만들지 못했어요). 하루 신고량으로 보면 실제보다 많아 보여요.
+              </p>
+            )}
             <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 }}>
               국토부 자료에 신고일이 없어 매일 전날 저장본과 비교해 새로 나타난 거래를 셌어요.
               {r.backfill && r.backfill.total > 0 && r.backfill.done < r.backfill.total
