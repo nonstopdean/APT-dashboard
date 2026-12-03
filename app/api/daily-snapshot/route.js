@@ -142,7 +142,7 @@ export async function GET(request) {
     if (!seen) {
       baseline.push(r.code); // 처음 도는 날은 기준만 저장(새 거래로 치지 않음)
     } else {
-      perRegion.push({ code: r.code, sido: r.sido, newTrades: diffNew(seen.counts, trades), maxBefore: before });
+      perRegion.push({ code: r.code, sido: r.sido, newTrades: diffNew(seen.counts, trades), maxBefore: before, since: seen.at || null });
     }
     writes.push([`${SEEN}${r.code}`, { months, counts: countsOf(trades), at: date }]);
     updateMax(maxMaps[r.code], trades);
