@@ -1875,22 +1875,26 @@ export default function HomeClient() {
         const sig = (t) => `${t.c}|${t.g}|${t.a}|${t.ar}|${t.f}|${t.y}.${t.m}.${t.d}|${t.p}`;
         const highSigs = new Set((j?.report?.highs || []).map(sig));
         const news = new Map();
+        const all = []; // v299: 지도 왼쪽 "새로 공개된 실거래" 목록용(리포트 거래 전부)
         (j?.report?.trades || []).forEach((t) => {
           const key = `${t.c}|${t.g}|${t.a}`;
           const prev = news.get(key) || { n: 0, p: 0, ar: null, list: [] };
           prev.n += 1;
           if (t.p > prev.p) { prev.p = t.p; prev.ar = t.ar; }
-          if (prev.list.length < 30) prev.list.push({ ar: t.ar, f: t.f, y: t.y, m: t.m, d: t.d, p: t.p, pm: null, high: highSigs.has(sig(t)) });
+          const it = { c: t.c, g: t.g, a: t.a, ar: t.ar, f: t.f, y: t.y, m: t.m, d: t.d, p: t.p, pm: null, high: highSigs.has(sig(t)) };
+          if (prev.list.length < 30) prev.list.push(it);
+          all.push(it);
           news.set(key, prev);
         });
         (j?.report?.highs || []).forEach((h) => {
-          const it = news.get(`${h.c}|${h.g}|${h.a}`)?.list.find((x) => x.high && x.p === h.p && x.ar === h.ar && x.f === h.f);
+          const it = news.get(`${h.c}|${h.g}|${h.a}`)?.list.find((x) => x.high && x.p === h.p && x.ar === h.ar && x.f === h.f)
+            || all.find((x) => x.high && x.c === h.c && x.g === h.g && x.a === h.a && x.p === h.p && x.ar === h.ar && x.f === h.f);
           if (it) it.pm = h.pm || null;
         });
         // v268: 지역별 새로 공개된 거래 수(지도 위 "신규 실거래" 알약)
-        setDailyHighs({ date: j?.report?.date || '', map, news, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
+        setDailyHighs({ date: j?.report?.date || '', map, news, all, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
       })
-      .catch(() => { if (!cancelled) setDailyHighs({ date: '', map: new Map(), news: new Map(), byRegion: [] }); });
+      .catch(() => { if (!cancelled) setDailyHighs({ date: '', map: new Map(), news: new Map(), all: [], byRegion: [] }); });
     return () => { cancelled = true; };
   }, [viewMode, dailyHighs]);
   const dailyHighMap = dailyHighs?.map;
@@ -2963,13 +2967,46 @@ export default function HomeClient() {
     if (!n) return null;
     const d = String(dailyHighs.date || '');
     return {
-      n, h,
+      n, h, codes: [...codes].sort().join(','),
       label: codes.size === 1 ? labelFor([...codes][0]) : `화면 속 ${codes.size}개 구·시`,
       dateLabel: d.length === 8 ? `${Number(d.slice(4, 6))}/${Number(d.slice(6, 8))} 공개` : '최근',
-      onClick: () => { setAnalyticsView('daily'); setViewMode('market'); },
+      // v299: 지도를 떠나지 않고 왼쪽 패널에 그 거래 목록(전체 리포트는 목록 안 버튼으로)
+      onClick: () => { setDailyListCodes([...codes].sort().join(',')); setPanelOpen(true); },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, isRent, mapPanelList, dailyHighs]);
+  // v299: 알약을 누를 때의 구·시(그 뒤 지도를 옮겨도 목록은 그대로, 닫으면 null)
+  const [dailyListCodes, setDailyListCodes] = useState(null);
+  const dailyList = useMemo(() => {
+    if (!dailyListCodes || viewMode !== 'map' || !dailyHighs?.all?.length) return null;
+    const codes = new Set(dailyListCodes.split(','));
+    const rows = dailyHighs.all.filter((t) => codes.has(String(t.c))).map((t) => ({
+      key: `${t.c}|${t.g}|${t.a}`, apt: t.a, dong: t.g, regionCode: t.c, area: t.ar, floor: t.f,
+      d8: `${t.y}${String(t.m).padStart(2, '0')}${String(t.d).padStart(2, '0')}`, price: t.p, high: t.high, pm: t.pm,
+    }));
+    const d = String(dailyHighs.date || '');
+    return {
+      rows, total: rows.length, highs: rows.filter((r) => r.high).length,
+      title: codes.size === 1 ? labelFor([...codes][0]) : `${codes.size}개 구·시`,
+      dateLabel: d.length === 8 ? `${Number(d.slice(4, 6))}/${Number(d.slice(6, 8))}` : '최근',
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dailyListCodes, viewMode, dailyHighs]);
+  // 최근 본 단지·관심 단지·새로 공개된 실거래(v299)를 누르면 — 그 단지로 지도 이동 + 상세 열기
+  const pickRecentView = (r) => {
+    setSearchRegion(null);
+    if (Number.isFinite(r.lat) && Number.isFinite(r.lng)) setFocusLatLng({ lat: r.lat, lng: r.lng, zoom: 16 });
+    else {
+      // v289: 좌표 없이 저장된 단지(공유 링크로 열고 ⭐한 경우 등)는 서버 저장 좌표로 이동
+      const gk = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
+      fetchServerGeocodeCache([gk]).then((hits) => {
+        const co = hits?.[gk];
+        if (co && Number.isFinite(co.lat)) setFocusLatLng({ lat: co.lat, lng: co.lng, zoom: 16 });
+      }).catch(() => {});
+    }
+    setSelectedApt({ apt: r.apt, dong: r.dong, regionCode: r.regionCode, lat: r.lat ?? undefined, lng: r.lng ?? undefined });
+    if (typeof window !== 'undefined' && window.innerWidth <= 720) setPanelOpen(false);
+  };
   // v237: 거래 건수를 비교할 때(거래량변동·시장 신호)는 신고 기한(30일)이 안 지난 최근 달을 뺀다 — 덜 잡힌 달 때문에 거래량이 일괄 감소로 보였다.
   const completeYm = lastCompleteYm();
   const regionChangeIndex = useMemo(() => {
@@ -3654,20 +3691,11 @@ export default function HomeClient() {
             onRemoveStar={toggleStarApt}
             onCompareStars={() => { setCompareSeed((n) => n + 1); setAnalyticsView('complexes'); setViewMode('market'); }}
             onClearRecentViews={clearRecentViews}
-            onPickRecentView={(r) => {
-              setSearchRegion(null);
-              if (Number.isFinite(r.lat) && Number.isFinite(r.lng)) setFocusLatLng({ lat: r.lat, lng: r.lng, zoom: 16 });
-              else {
-                // v289: 좌표 없이 저장된 단지(공유 링크로 열고 ⭐한 경우 등)는 서버 저장 좌표로 이동
-                const gk = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
-                fetchServerGeocodeCache([gk]).then((hits) => {
-                  const co = hits?.[gk];
-                  if (co && Number.isFinite(co.lat)) setFocusLatLng({ lat: co.lat, lng: co.lng, zoom: 16 });
-                }).catch(() => {});
-              }
-              setSelectedApt({ apt: r.apt, dong: r.dong, regionCode: r.regionCode, lat: r.lat ?? undefined, lng: r.lng ?? undefined });
-              if (typeof window !== 'undefined' && window.innerWidth <= 720) setPanelOpen(false);
-            }}
+            onPickDailyTrade={(r) => pickRecentView({ apt: r.apt, dong: r.dong, regionCode: r.regionCode, lat: mapComplexCoordByKey.get(r.key)?.lat, lng: mapComplexCoordByKey.get(r.key)?.lng })}
+            onPickRecentView={pickRecentView}
+            dailyList={dailyList}
+            onCloseDailyList={() => setDailyListCodes(null)}
+            onOpenDailyReport={() => { setDailyListCodes(null); setAnalyticsView('daily'); setViewMode('market'); }}
             recent={viewRecent}
             recentOpen={recentOpen}
             onToggleRecent={() => setRecentOpen((v) => !v)}
