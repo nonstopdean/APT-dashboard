@@ -1871,13 +1871,21 @@ export default function HomeClient() {
           if (!prev || h.p > prev.p) map.set(key, { p: h.p, pm: h.pm, ar: h.ar });
         });
         // v297: 단지별 새로 공개된 거래(관심 단지 알약 NEW) — 리포트의 trades(비싼 순 최대 1500건)로 센다
+        // v298: 거래 하나하나(list)도 담아 단지 상세 실거래 내역에 NEW·신고가 표시. 신고가는 highs와 같은 거래(면적·층·날짜·가격)
+        const sig = (t) => `${t.c}|${t.g}|${t.a}|${t.ar}|${t.f}|${t.y}.${t.m}.${t.d}|${t.p}`;
+        const highSigs = new Set((j?.report?.highs || []).map(sig));
         const news = new Map();
         (j?.report?.trades || []).forEach((t) => {
           const key = `${t.c}|${t.g}|${t.a}`;
-          const prev = news.get(key) || { n: 0, p: 0, ar: null };
+          const prev = news.get(key) || { n: 0, p: 0, ar: null, list: [] };
           prev.n += 1;
           if (t.p > prev.p) { prev.p = t.p; prev.ar = t.ar; }
+          if (prev.list.length < 30) prev.list.push({ ar: t.ar, f: t.f, y: t.y, m: t.m, d: t.d, p: t.p, pm: null, high: highSigs.has(sig(t)) });
           news.set(key, prev);
+        });
+        (j?.report?.highs || []).forEach((h) => {
+          const it = news.get(`${h.c}|${h.g}|${h.a}`)?.list.find((x) => x.high && x.p === h.p && x.ar === h.ar && x.f === h.f);
+          if (it) it.pm = h.pm || null;
         });
         // v268: 지역별 새로 공개된 거래 수(지도 위 "신규 실거래" 알약)
         setDailyHighs({ date: j?.report?.date || '', map, news, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
@@ -1897,6 +1905,13 @@ export default function HomeClient() {
     });
     return m.size ? m : null;
   }, [starredApts, dailyHighs, dailyHighMap]);
+  // v298: 지금 연 단지가 최근 일일 신고(수도권 아파트 매매)에 새로 잡혔으면 그 거래들 — 단지 상세 실거래 내역 NEW 표시
+  const detailNews = useMemo(() => {
+    if (!selectedApt?.apt || propertyType !== 'apt' || isSilv || !dailyHighs?.news?.size) return null;
+    const nw = dailyHighs.news.get(starIdOf(selectedApt));
+    return nw ? { date: dailyHighs.date, list: nw.list || [] } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedApt, propertyType, isSilv, dailyHighs]);
 
   const mapComplexes = useMemo(() => {
     const seen = new Set();
@@ -4937,6 +4952,7 @@ export default function HomeClient() {
           rentEndpoint={isSilv ? null : propertyType === 'offi' ? '/api/offi-rents' : '/api/rents'}
           pinnedComplexes={pinnedComplexes} setPinnedComplexes={setPinnedComplexes}
           isStarred={isStarredApt(selectedApt)} onToggleStar={() => toggleStarApt(selectedApt)}
+          dailyNews={detailNews}
           setMapFocusKeys={setMapFocusKeys} setViewMode={setViewMode}
           aptJeonseInfo={aptJeonseInfo}
           alertFormOpen={alertFormOpen} setAlertFormOpen={setAlertFormOpen}
