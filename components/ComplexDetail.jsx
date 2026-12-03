@@ -77,7 +77,7 @@ export default function ComplexDetail({
   nearbyRadius, setNearbyRadius, nearbyComplexes, radiusSummary, peer34,
   similarComplexes,
   pinnedComplexes, setPinnedComplexes,
-  isStarred = false, onToggleStar = null,
+  isStarred = false, onToggleStar = null, dailyNews = null,
   setMapFocusKeys, setViewMode,
   aptJeonseInfo,
   alertFormOpen, setAlertFormOpen, alertDirection, setAlertDirection,
@@ -1047,6 +1047,7 @@ export default function ComplexDetail({
                 isRent={isRent}
                 tradeEndpoint={tradeEndpoint}
                 rentEndpoint={rentEndpoint}
+                dailyNews={dailyNews}
               />
             )],
           },
