@@ -99,6 +99,7 @@ export default function MarketTab({
             view={analyticsView} rows={advancedAnalytics.rows} tx={advancedAnalytics.tx} isRent={isRent}
             selected={selected} pinnedComplexes={pinnedComplexes} setSelectedApt={setSelectedApt} styles={styles}
             starredApts={starredApts} compareSeed={compareSeed}
+            periodStart={advancedAnalytics.cutoff} periodMonths={parseInt(analyticsPeriod, 10) || 6}
           />
         </div>
       )}
