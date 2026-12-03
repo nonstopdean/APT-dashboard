@@ -178,6 +178,7 @@
 - **v297**: 관심 단지 알약에 최근 일일 신고(수도권 매매)의 새 거래 배지 — HomeClient가 지도 탭에서 받는 `/api/daily-report`의 trades로 `dailyHighs.news`(키 지역|동|단지 → 건수·최고가) → `starNews` → MapSearchPanel "NEW N"(파랑)/"신고가"(빨강) 배지·머리 "· N곳 새 신고"·마우스 설명. trades는 비싼 순 최대 1500건이라 아주 많은 날엔 싼 거래가 빠질 수 있음.
 - **v298**: 단지 상세 실거래(매매 탭, 아파트)에 최근 일일 신고 새 거래 — `dailyHighs.news`에 거래별 list(최대 30, highs와 같은 거래면 high·pm) → HomeClient `detailNews` → ComplexDetail → ComplexTradePanel `dailyNews`. 위에 "🆕 M/D 새로 공개된 신고 N건" 상자(`data-trade-news`, 누르면 그 평형), 내역 줄은 날짜·면적·층·가격(`newSig`)이 같으면 NEW/신고가 배지(`data-trade-row-new`).
 - **v299**: 지도 위 "NEW 신규 실거래" 알약을 누르면 시장분석으로 넘어가지 않고 왼쪽 MapSearchPanel에 그 구·시의 새로 공개된 매매 목록(`data-daily-list`, 가격순/계약일순/🔺신고가만, 신고가는 "전 X억"). `dailyHighs.all`(리포트 trades 전부) + `dailyListCodes`(누를 때의 구·시) → `dailyList`. 줄을 누르면 `pickRecentView`(최근 본 단지와 같은 함수: 지도 이동 + 상세). 전체 리포트는 목록 맨 아래 버튼.
+- **v300**: 새로 공개된 실거래 목록이 여러 구·시면 제목에 이름(3곳까지 "서초구·강남구·용산구", 넘으면 "OO 외 N곳")과 구·시 고르기 알약(`data-daily-region`, 건수 많은 순, `dailyList.regions`).
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
