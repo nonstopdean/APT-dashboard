@@ -126,7 +126,7 @@ export default function MapSearchPanel({
                   background: '#FFFBEB', overflow: 'hidden',
                 }}>
                   <button type="button" onClick={() => onPickRecentView(r)}
-                    title={`${regionLabel(r.regionCode)} ${r.dong}${pr ? ` · 최근 거래 ${fmtPrice(pr.price)}${pr.label ? ` (${pr.label})` : ''}` : ''}${nw ? ` · ${nwDay} 새로 공개된 신고 ${nw.n}건(가장 비싼 ${fmtPrice(nw.p)}${nw.high ? ', 신고가' : ''})` : ''}`}
+                    title={`${regionLabel(r.regionCode)} ${r.dong}${pr ? ` · 최근 거래 ${fmtPrice(pr.price)}${pr.label ? ` (${pr.label})` : ''}` : ''}${nw ? ` · ${nwDay} 새로 공개된 신고 ${nw.n}건(가장 비싼 ${fmtPrice(nw.p)}${nw.high ? ', 신고가 포함' : ''})` : ''}`}
                     style={{
                       border: 'none', background: 'transparent', cursor: 'pointer', padding: onRemoveStar ? '5px 4px 5px 10px' : '5px 10px',
                       fontSize: 12, fontWeight: 600, color: P.textPrimary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -134,9 +134,12 @@ export default function MapSearchPanel({
                     {r.apt}
                     {pr && <span data-starred-price="1" style={{ marginLeft: 5, color: '#9A6B00', fontWeight: 700 }}>{fmtPrice(pr.price)}{pr.label && <span style={{ fontWeight: 500, fontSize: 10.5 }}>·{pr.label}</span>}</span>}
                     {nw && (
-                      <span data-starred-new="1" style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, color: '#fff', background: nw.high ? '#EF4444' : '#2563EB', borderRadius: 4, padding: '1px 4px', verticalAlign: 1 }}>
-                        {nw.high ? '신고가' : 'NEW'}{nw.n > 1 ? ` ${nw.n}` : ''}
+                      <span data-starred-new="1" style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, color: '#fff', background: '#2563EB', borderRadius: 4, padding: '1px 4px', verticalAlign: 1 }}>
+                        NEW{nw.n > 1 ? ` ${nw.n}` : ''}
                       </span>
+                    )}
+                    {nw?.high && (
+                      <span data-starred-high="1" style={{ marginLeft: 3, fontSize: 9.5, fontWeight: 800, color: '#fff', background: '#EF4444', borderRadius: 4, padding: '1px 4px', verticalAlign: 1 }}>신고가</span>
                     )}
                   </button>
                   {onRemoveStar && (
