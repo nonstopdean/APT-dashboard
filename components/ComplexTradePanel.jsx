@@ -191,6 +191,22 @@ export default function ComplexTradePanel({
   const mdOf = (d8) => (d8 ? `${Number(String(d8).slice(4, 6))}/${Number(String(d8).slice(6, 8))}` : '');
   const newDay = mdOf(dailyNews?.date);
   const week = Boolean(dailyNews?.week); // v301·v302: 최근 7일치(거래마다 공개일 rd)
+  // v303: 새 신고마다 같은 평형의 직전 거래(계약일이 더 이른 것 중 가장 최근) — 이미 받은 매매 내역에서
+  const newPrev = useMemo(() => {
+    if (!newList || !rows?.length) return null;
+    const tr = rows.filter((t) => priceOfDeal(t, 'trade') != null);
+    return newList.map((x) => {
+      const pv = String(supplyPyeong(x.ar));
+      const dn = Number(x.y) * 10000 + Number(x.m) * 100 + Number(x.d);
+      let prev = null;
+      tr.forEach((t) => {
+        if (!inPyeong(t, pv) || dealDateNum(t) >= dn) return;
+        if (!prev || dealDateNum(t) > dealDateNum(prev)) prev = t;
+      });
+      return prev;
+    });
+  }, [newList, rows]);
+  const diffText = (d) => `${d > 0 ? '▲' : d < 0 ? '▼' : ''}${d === 0 ? '같음' : fmtEok(Math.abs(d), 2)}`;
 
   return (
     <div data-trade-panel="1" style={{ color: BLUE.ink }}>
@@ -337,18 +353,28 @@ export default function ComplexTradePanel({
             {newList.some((x) => x.high) && <span style={newBadge(true)}>신고가</span>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {newList.slice(0, 8).map((x, i) => (
-              <button
-                key={i} type="button" data-trade-news-item="1"
-                onClick={() => { setPyeongSel(String(supplyPyeong(x.ar))); resetUnit(); }}
-                title={`계약 ${x.y}.${String(x.m).padStart(2, '0')}.${String(x.d).padStart(2, '0')} · 전용 ${x.ar}㎡${x.f != null && x.f !== '' ? ` · ${x.f}층` : ''}${x.high && x.pm ? ` · 이전 최고 ${fmtEok(x.pm, 2)}` : ''}`}
-                style={{ border: 'none', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, cursor: 'pointer', background: '#fff', color: BLUE.ink, boxShadow: `inset 0 0 0 1px ${x.high ? '#FCA5A5' : BLUE.line}` }}
-              >
-                <b>{fmtEok(x.p, 2)}</b> · {supplyPyeong(x.ar)}평{x.f != null && x.f !== '' ? ` ${x.f}층` : ''} · {x.m}/{x.d}
-                {week && x.rd && <span style={{ color: BLUE.muted, fontSize: 10.5 }}> ({mdOf(x.rd)} 공개)</span>}
-                {x.high && <span style={{ marginLeft: 4, color: '#EF4444', fontWeight: 800 }}>🔺</span>}
-              </button>
-            ))}
+            {newList.slice(0, 8).map((x, i) => {
+              const pr = newPrev?.[i];
+              const pp = pr ? priceOfDeal(pr, 'trade') : null;
+              const df = pp != null ? Math.round(Number(x.p) - pp) : null;
+              return (
+                <button
+                  key={i} type="button" data-trade-news-item="1"
+                  onClick={() => { setPyeongSel(String(supplyPyeong(x.ar))); resetUnit(); }}
+                  title={`계약 ${x.y}.${String(x.m).padStart(2, '0')}.${String(x.d).padStart(2, '0')} · 전용 ${x.ar}㎡${x.f != null && x.f !== '' ? ` · ${x.f}층` : ''}${x.high && x.pm ? ` · 이전 최고 ${fmtEok(x.pm, 2)}` : ''}${pr ? ` · 같은 평형 직전 거래 ${fmtEok(pp, 2)}(${ymd(pr)}${floorOf(pr) != null ? ` ${floorOf(pr)}층` : ''})` : ''}`}
+                  style={{ border: 'none', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, cursor: 'pointer', background: '#fff', color: BLUE.ink, boxShadow: `inset 0 0 0 1px ${x.high ? '#FCA5A5' : BLUE.line}` }}
+                >
+                  <b>{fmtEok(x.p, 2)}</b> · {supplyPyeong(x.ar)}평{x.f != null && x.f !== '' ? ` ${x.f}층` : ''} · {x.m}/{x.d}
+                  {week && x.rd && <span style={{ color: BLUE.muted, fontSize: 10.5 }}> ({mdOf(x.rd)} 공개)</span>}
+                  {df != null && (
+                    <span data-trade-news-diff={df} style={{ marginLeft: 4, fontSize: 10.5, fontWeight: 700, color: df > 0 ? '#EF4444' : df < 0 ? '#3B6FE0' : BLUE.muted }}>
+                      직전 대비 {diffText(df)}
+                    </span>
+                  )}
+                  {x.high && <span style={{ marginLeft: 4, color: '#EF4444', fontWeight: 800 }}>🔺</span>}
+                </button>
+              );
+            })}
           </div>
           <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준{week ? '(최근 7번)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
         </div>
