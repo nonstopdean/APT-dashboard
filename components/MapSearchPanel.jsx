@@ -196,7 +196,7 @@ export default function MapSearchPanel({
             <span style={{ fontSize: 11.5, fontWeight: 700, color: P.textSecondary }}>⭐ 관심 단지 ({starredApts.length})</span>
             {/* v297: 최근 일일 신고에 새 거래가 잡힌 관심 단지 수 */}
             {starNews && starNews.size > 0 && (
-              <span data-starred-news-count="1" style={{ fontSize: 10.5, fontWeight: 700, color: '#2563EB' }}>· {starNews.size}곳 새 신고</span>
+              <span data-starred-news-count="1" style={{ fontSize: 10.5, fontWeight: 700, color: '#2563EB' }}>· {starNews.size}곳 새 신고{[...starNews.values()].some((v) => v.week) ? '(7일)' : ''}</span>
             )}
             {/* v293: 관심 단지를 시장분석 "단지 비교"로 한 번에 */}
             {onCompareStars && starredApts.length >= 2 && (
@@ -212,13 +212,15 @@ export default function MapSearchPanel({
               const pr = starPrices?.get?.(id); // v290: 지도에 불러온 단지면 최근 거래가
               const nw = starNews?.get?.(`${r.regionCode}|${r.dong || ''}|${r.apt}`); // v297: 최근 일일 신고의 새 거래
               const nwDay = nw?.date ? `${Number(String(nw.date).slice(4, 6))}/${Number(String(nw.date).slice(6, 8))}` : '';
+              // v301: 최근 7일치면 "최근 7일(마지막 M/D)", 가장 최근 리포트에 없던 단지는 배지를 옅게
+              const nwWhen = nw?.week ? `최근 7일(마지막 ${nwDay} 공개)` : `${nwDay}`;
               return (
                 <span key={id} data-starred-apt="1" style={{
                   display: 'inline-flex', alignItems: 'center', maxWidth: '100%', border: '1px solid #F5D77A', borderRadius: 999,
                   background: '#FFFBEB', overflow: 'hidden',
                 }}>
                   <button type="button" onClick={() => onPickRecentView(r)}
-                    title={`${regionLabel(r.regionCode)} ${r.dong}${pr ? ` · 최근 거래 ${fmtPrice(pr.price)}${pr.label ? ` (${pr.label})` : ''}` : ''}${nw ? ` · ${nwDay} 새로 공개된 신고 ${nw.n}건(가장 비싼 ${fmtPrice(nw.p)}${nw.high ? ', 신고가 포함' : ''})` : ''}`}
+                    title={`${regionLabel(r.regionCode)} ${r.dong}${pr ? ` · 최근 거래 ${fmtPrice(pr.price)}${pr.label ? ` (${pr.label})` : ''}` : ''}${nw ? ` · ${nwWhen} 새로 공개된 신고 ${nw.n}건(가장 비싼 ${fmtPrice(nw.p)}${nw.high ? ', 신고가 포함' : ''})` : ''}`}
                     style={{
                       border: 'none', background: 'transparent', cursor: 'pointer', padding: onRemoveStar ? '5px 4px 5px 10px' : '5px 10px',
                       fontSize: 12, fontWeight: 600, color: P.textPrimary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -226,7 +228,7 @@ export default function MapSearchPanel({
                     {r.apt}
                     {pr && <span data-starred-price="1" style={{ marginLeft: 5, color: '#9A6B00', fontWeight: 700 }}>{fmtPrice(pr.price)}{pr.label && <span style={{ fontWeight: 500, fontSize: 10.5 }}>·{pr.label}</span>}</span>}
                     {nw && (
-                      <span data-starred-new="1" style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, color: '#fff', background: '#2563EB', borderRadius: 4, padding: '1px 4px', verticalAlign: 1 }}>
+                      <span data-starred-new={nw.latest === false ? 'old' : '1'} style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, color: '#fff', background: nw.latest === false ? '#93B4F0' : '#2563EB', borderRadius: 4, padding: '1px 4px', verticalAlign: 1 }}>
                         NEW{nw.n > 1 ? ` ${nw.n}` : ''}
                       </span>
                     )}
