@@ -190,7 +190,7 @@ export default function ComplexTradePanel({
   const newOf = (t) => (newMap ? newMap.get(newSig(t.year, t.month, t.day, t.area, floorOf(t), priceOfDeal(t, 'trade'))) : null);
   const mdOf = (d8) => (d8 ? `${Number(String(d8).slice(4, 6))}/${Number(String(d8).slice(6, 8))}` : '');
   const newDay = mdOf(dailyNews?.date);
-  const week = Boolean(dailyNews?.week); // v301: 관심 단지는 최근 7일치(거래마다 공개일 rd)
+  const week = Boolean(dailyNews?.week); // v301·v302: 최근 7일치(거래마다 공개일 rd)
 
   return (
     <div data-trade-panel="1" style={{ color: BLUE.ink }}>
@@ -350,7 +350,7 @@ export default function ComplexTradePanel({
               </button>
             ))}
           </div>
-          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준{week ? '(관심 단지는 최근 7일)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
+          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준{week ? '(최근 7번)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
         </div>
       )}
 
