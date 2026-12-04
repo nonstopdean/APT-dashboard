@@ -1898,6 +1898,7 @@ export default function HomeClient() {
     return () => { cancelled = true; };
   }, [viewMode, dailyHighs]);
   const dailyHighMap = dailyHighs?.map;
+  const dailyNewsMap = dailyHighs?.news; // v304: 단지 key → { n, ... } 최근 일일 신고 새 거래(지도 핀 🆕)
   // v297: 관심 단지 중 최근 일일 신고(수도권)에 새 거래가 잡힌 단지 — key → { n, p, ar, high, date }
   // v301: 관심 단지는 최근 7일 리포트에서 새 신고를 찾는다(그날 못 봤어도 남게). 서버가 맞는 거래만 돌려준다(/api/daily-report?k=…).
   const starKeysSig = useMemo(() => starredApts.map((r) => `${r.regionCode}|${r.dong || ''}|${r.apt}`).sort().join('\n'), [starredApts]);
@@ -2009,7 +2010,7 @@ export default function HomeClient() {
       seen.add(key);
       const coord = findDongCentroid(regionCode, dong);
       const latest = latestByKey.get(key);
-      list.push({ key, apt, dong, regionCode, regionName: regionLabel(regionCode), lat: coord?.lat, lng: coord?.lng, jibun: jibunByKey.get(key), latestPrice: latest?.price, latestPyeong: latest?.pyeong, latestArea: latest?.area, latest34Price: latest34ByKey.get(key)?.price, leader: leaderMap.has(key), newHigh: (!isRent && dailyHighMap?.get(key)) || null });
+      list.push({ key, apt, dong, regionCode, regionName: regionLabel(regionCode), lat: coord?.lat, lng: coord?.lng, jibun: jibunByKey.get(key), latestPrice: latest?.price, latestPyeong: latest?.pyeong, latestArea: latest?.area, latest34Price: latest34ByKey.get(key)?.price, leader: leaderMap.has(key), newHigh: (!isRent && dailyHighMap?.get(key)) || null, fresh: (!isRent && dailyNewsMap?.get(key)?.n) || 0 });
     };
     // 실거래가 있는 단지를 먼저 채우고, 남는 자리만큼만 나머지 단지로 채운다.
     // 좌표가 이미(동 중심점으로) 확보된 단지는 카카오 검색이 필요 없어 훨씬 가볍다.
@@ -2065,12 +2066,12 @@ export default function HomeClient() {
       if (!coord) return;
       seen.add(key);
       const l = browseLatest.get(key);
-      out.push({ key, apt: n.apt, dong: n.dong, regionCode: n.regionCode, regionName: regionLabel(n.regionCode), lat: coord.lat, lng: coord.lng, jibun: jibunByKey.get(key), latestPrice: l?.price, latestPyeong: l?.pyeong, latestArea: l?.area, latest34Price: browseLatest34.get(key)?.price, browse: true, leader: leaderMap.has(key), newHigh: (!isRent && dailyHighMap?.get(key)) || null });
+      out.push({ key, apt: n.apt, dong: n.dong, regionCode: n.regionCode, regionName: regionLabel(n.regionCode), lat: coord.lat, lng: coord.lng, jibun: jibunByKey.get(key), latestPrice: l?.price, latestPyeong: l?.pyeong, latestArea: l?.area, latest34Price: browseLatest34.get(key)?.price, browse: true, leader: leaderMap.has(key), newHigh: (!isRent && dailyHighMap?.get(key)) || null, fresh: (!isRent && dailyNewsMap?.get(key)?.n) || 0 });
     });
     out.mergedByName = mergedByName; // 상태 카드에 "이름이 같아 합친 수"를 보여주기 위해 배열에 붙여둔다
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allTx, allTxFiltered, fullComplexList, dongCentroids, extraDongCenters, dongFilter, isRent, browseTx, browseData, browseDataKey, selected, leaderMap, dailyHighMap]);
+  }, [allTx, allTxFiltered, fullComplexList, dongCentroids, extraDongCenters, dongFilter, isRent, browseTx, browseData, browseDataKey, selected, leaderMap, dailyHighMap, dailyNewsMap]);
 
   // v290: 관심 단지 알약에 최근 거래가 — 지도에 불러온 단지(조회 지역 + 주변 구)만, 따로 국토부를 부르지 않는다
   const starPrices = useMemo(() => {
