@@ -12,13 +12,16 @@ export async function GET(request) {
   const keys = [...new Set(searchParams.getAll('k').map((s) => String(s).slice(0, 120)))].filter((s) => s.split('|').length === 3).slice(0, 30);
   if (keys.length) {
     const days = Math.min(7, Math.max(1, parseInt(searchParams.get('days'), 10) || 7));
-    const dates = index.slice(0, days);
+    // v302: 국토부 장애로 거래가 0건인 리포트(예: 11/28)는 건너뛰고 거래 있는 리포트 days개
+    const cand = index.slice(0, days + 3);
     const want = new Set(keys);
     const sig = (t) => `${t.c}|${t.g}|${t.a}|${t.ar}|${t.f}|${t.y}.${t.m}.${t.d}|${t.p}`;
-    const reports = await Promise.all(dates.map((d) => Promise.resolve().then(() => kvGet(`daily:report:${d}`)).catch(() => null)));
+    const got = await Promise.all(cand.map((d) => Promise.resolve().then(() => kvGet(`daily:report:${d}`)).catch(() => null)));
+    const dates = [];
+    const reports = [];
+    got.forEach((rep, i) => { if (rep && (rep.trades || []).length && dates.length < days) { dates.push(cand[i]); reports.push(rep); } });
     const hits = [];
     reports.forEach((rep, i) => {
-      if (!rep) return;
       const highs = new Map((rep.highs || []).map((h) => [sig(h), h.pm || null]));
       (rep.trades || []).forEach((t) => {
         if (!want.has(`${t.c}|${t.g}|${t.a}`)) return;
