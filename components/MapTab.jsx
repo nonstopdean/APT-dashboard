@@ -252,8 +252,9 @@ export default function MapTab({
   const toggleFilter = (id) => (e) => {
     if (openFilter?.id === id) { setOpenFilter(null); return; }
     const r = e.currentTarget.getBoundingClientRect();
-    if (id === 'price') setBudgetDraft(budgetSearchOpen ? String(budgetAmount || '') : '');
-    setOpenFilter({ id, left: Math.max(8, Math.min(r.left, window.innerWidth - 228)), top: r.bottom + 6 });
+    if (id === 'price' || id === 'all') setBudgetDraft(budgetSearchOpen ? String(budgetAmount || '') : '');
+    const w = id === 'all' ? 324 : 228; // v306: 모든 조건 창은 더 넓다
+    setOpenFilter({ id, left: Math.max(8, Math.min(r.left, window.innerWidth - w)), top: r.bottom + 6 });
   };
   const SIZE_OPTS = [['all', '전체'], ['u20', '20평 미만'], ['20s', '20평대'], ['30s', '30평대'], ['40s', '40평대'], ['50p', '50평 이상'],
     ['sqm59', '전용 59㎡ (±2)'], ['sqm74', '전용 74㎡ (±2)'], ['sqm84', '전용 84㎡ (±2)'], ['sqm101', '전용 101㎡ (±2)']]; // v230: 왼쪽 패널에만 있던 정확 면적
@@ -597,51 +598,69 @@ export default function MapTab({
           onOpenCompareTab={setViewMode ? () => setViewMode('compare') : undefined}
         />
 
-        {/* v267: 디스코처럼 지도 왼쪽 세로 토글 — 핀 가격 기준(총액/34평/평당가)을 지도에서 바로 바꾼다(필터 바 "핀 가격"과 같은 값) */}
-        {mapZoomTier === 'near' && !isRone && !isRatio && (
-          <div data-pin-mode-rail="1" style={{
-            // v268: "신규 실거래" 알약(top 66)이 있으면 그 아래로 — 폰에서는 알약이 거의 전체 폭이라 겹쳤다
-            position: 'absolute', left: 14, top: dailyPill && dailyPill.n > 0 ? 110 : 66, zIndex: 19, display: 'flex', flexDirection: 'column', gap: 2, padding: 3,
-            background: 'rgba(255,255,255,0.97)', border: `1px solid ${PALETTE.border}`, borderRadius: 10, boxShadow: '0 3px 12px rgba(15,30,61,0.14)',
-          }}>
-            {[['deal', '총액'], ['p34', '34평'], ['unit', '평당']].map(([k, l]) => (
-              <button key={k} type="button" data-pin-mode={k} onClick={() => choosePinPriceMode(k)}
-                title={PIN_PRICE_MODES.find(([kk]) => kk === k)?.[1]}
-                style={{
-                  border: 'none', borderRadius: 7, padding: '6px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer', minWidth: 40,
-                  background: pinPriceMode === k ? PALETTE.accent : 'transparent', color: pinPriceMode === k ? '#fff' : PALETTE.textSecondary,
-                }}>
-                {l}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* v274: 부동산플래닛·밸류맵처럼 지도 왼쪽 세로 도구 — 지하철역·학교·시세를 레이어 창을 열지 않고 바로 켜고 끈다 */}
+        {/* v306: 지도 왼쪽 위 한 줄(세로) — NEW 신규 실거래 알약 · 핀 가격(총액/34평/평당) · 역·학교·시세 도구를 한 칸에 쌓는다.
+            예전엔 셋이 따로 top 값을 계산해 놓여서 알약·도구가 서로·목록 창과 겹쳤다. 도구줄 높이(topRowH) 바로 아래부터. */}
         {(() => {
           const pinRailOn = mapZoomTier === 'near' && !isRone && !isRatio;
-          const pinTop = dailyPill && dailyPill.n > 0 ? 110 : 66;
           const tools = [
             ['subway', '🚇', '역', subwayLayerOn, () => setSubwayLayerOn((v) => !v), '지하철역 표시'],
             ['school', '🏫', '학교', schoolLayerOn, () => setSchoolLayerOn((v) => !v), schoolLocationsLoading ? '학교 위치 불러오는 중' : '초·중학교 표시'],
-            ...(toggleMarketLayer ? [['market', '📊', '시세', marketLayerOn, toggleMarketLayer, '지역 평균 시세 말풍선·색칠']] : []),
+            ...(toggleMarketLayer ? [['market', '📊', '시세', marketLayerOn, toggleMarketLayer, '지역 평균 시세 말풍선·색칠(켜면 지도가 조금 무거워져요)']] : []),
           ];
+          const card = {
+            pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: 2, padding: 3,
+            background: 'rgba(255,255,255,0.97)', border: `1px solid ${PALETTE.border}`, borderRadius: 10, boxShadow: '0 3px 12px rgba(15,30,61,0.14)',
+          };
           return (
-            <div data-quick-tools="1" style={{
-              position: 'absolute', left: 14, top: pinRailOn ? pinTop + 108 : pinTop, zIndex: 19, display: 'flex', flexDirection: 'column', gap: 2, padding: 3,
-              background: 'rgba(255,255,255,0.97)', border: `1px solid ${PALETTE.border}`, borderRadius: 10, boxShadow: '0 3px 12px rgba(15,30,61,0.14)',
+            <div data-map-left-stack="1" style={{
+              position: 'absolute', left: 14, top: 14 + (topRowH || 44) + 8, zIndex: 19, pointerEvents: 'none',
+              display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8,
+              maxWidth: `calc(100% - 28px - ${selectedApt ? detailInset : 0}px)`,
             }}>
-              {tools.map(([id, icon, label, on, toggle, title]) => (
-                <button key={id} type="button" data-quick-tool={id} data-on={on ? '1' : '0'} onClick={toggle} title={title}
+              {/* v268: 밸류맵의 "OO동 신규 실거래" 알약처럼 — 지금 화면에 걸친 구·시의 최근 일일 신고. 누르면 왼쪽에 그 거래 목록 */}
+              {dailyPill && dailyPill.n > 0 && (
+                <button type="button" data-daily-pill="1" onClick={dailyPill.onClick}
+                  title="국토부에 새로 공개된(그날 신고된) 매매 거래예요. 누르면 왼쪽에 그 거래 목록이 나와요."
                   style={{
-                    border: 'none', borderRadius: 7, padding: '5px 4px', cursor: 'pointer', minWidth: 40, lineHeight: 1.1,
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-                    background: on ? PALETTE.accentSoft : 'transparent', color: on ? PALETTE.accentDark : PALETTE.textSecondary,
+                    pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${PALETTE.border}`, borderRadius: 999,
+                    padding: '6px 12px 6px 7px', background: 'rgba(255,255,255,0.97)', boxShadow: '0 4px 16px rgba(15,30,61,0.18)',
+                    cursor: 'pointer', fontSize: 12, color: PALETTE.textPrimary, whiteSpace: 'nowrap', maxWidth: 'min(380px, 100%)', overflow: 'hidden', textOverflow: 'ellipsis',
                   }}>
-                  <span style={{ fontSize: 14 }}>{icon}</span>
-                  <span style={{ fontSize: 10, fontWeight: 800 }}>{label}</span>
+                  <span style={{ fontSize: 10, fontWeight: 800, color: '#fff', background: PALETTE.up, borderRadius: 999, padding: '3px 7px', flexShrink: 0 }}>NEW</span>
+                  <b style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dailyPill.label} 신규 실거래 {dailyPill.n.toLocaleString()}건</b>
+                  {dailyPill.h > 0 && <span style={{ color: PALETTE.up, fontWeight: 700, flexShrink: 0 }}>· 신고가 {dailyPill.h}</span>}
+                  <span style={{ color: PALETTE.textMuted, fontSize: 11, flexShrink: 0 }}>({dailyPill.dateLabel}) ›</span>
                 </button>
-              ))}
+              )}
+              {/* v267: 핀 가격 기준(총액/34평/평당가) — 필터의 "핀 가격"과 같은 값 */}
+              {pinRailOn && (
+                <div data-pin-mode-rail="1" style={card}>
+                  {[['deal', '총액'], ['p34', '34평'], ['unit', '평당']].map(([k, l]) => (
+                    <button key={k} type="button" data-pin-mode={k} onClick={() => choosePinPriceMode(k)}
+                      title={PIN_PRICE_MODES.find(([kk]) => kk === k)?.[1]}
+                      style={{
+                        border: 'none', borderRadius: 7, padding: '6px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer', minWidth: 40,
+                        background: pinPriceMode === k ? PALETTE.accent : 'transparent', color: pinPriceMode === k ? '#fff' : PALETTE.textSecondary,
+                      }}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {/* v274: 지하철역·학교·시세를 레이어 창을 열지 않고 바로 켜고 끈다 */}
+              <div data-quick-tools="1" style={card}>
+                {tools.map(([id, icon, label, on, toggle, title]) => (
+                  <button key={id} type="button" data-quick-tool={id} data-on={on ? '1' : '0'} onClick={toggle} title={title}
+                    style={{
+                      border: 'none', borderRadius: 7, padding: '5px 4px', cursor: 'pointer', minWidth: 40, lineHeight: 1.1,
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
+                      background: on ? PALETTE.accentSoft : 'transparent', color: on ? PALETTE.accentDark : PALETTE.textSecondary,
+                    }}>
+                    <span style={{ fontSize: 14 }}>{icon}</span>
+                    <span style={{ fontSize: 10, fontWeight: 800 }}>{label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           );
         })()}
@@ -658,23 +677,6 @@ export default function MapTab({
             <button type="button" onClick={() => setMolitDismissed(molitIssueAt)} aria-label="안내 닫기"
               style={{ border: 'none', background: 'transparent', color: '#7A4B00', cursor: 'pointer', fontSize: 14, flexShrink: 0 }}>✕</button>
           </div>
-        )}
-
-        {/* v268: 밸류맵의 "OO동 신규 실거래" 알약처럼 — 지금 화면에 걸친 구·시의 최근 일일 신고(새로 공개된 거래) 수. 누르면 일일 신고 화면 */}
-        {dailyPill && dailyPill.n > 0 && (
-          <button type="button" data-daily-pill="1" onClick={dailyPill.onClick}
-            title="국토부에 새로 공개된(그날 신고된) 매매 거래예요. 누르면 왼쪽에 그 거래 목록이 나와요."
-            style={{
-              position: 'absolute', left: `calc(50% - ${selectedApt ? detailInset / 2 : 0}px)`, top: 66, transform: 'translateX(-50%)', zIndex: 19,
-              display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${PALETTE.border}`, borderRadius: 999,
-              padding: '7px 14px 7px 8px', background: 'rgba(255,255,255,0.97)', boxShadow: '0 4px 16px rgba(15,30,61,0.18)',
-              cursor: 'pointer', fontSize: 12, color: PALETTE.textPrimary, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 28px)',
-            }}>
-            <span style={{ fontSize: 10, fontWeight: 800, color: '#fff', background: PALETTE.up, borderRadius: 999, padding: '3px 7px' }}>NEW</span>
-            <b>{dailyPill.label} 신규 실거래 {dailyPill.n.toLocaleString()}건</b>
-            {dailyPill.h > 0 && <span style={{ color: PALETTE.up, fontWeight: 700 }}>· 신고가 {dailyPill.h}건</span>}
-            <span style={{ color: PALETTE.textMuted, fontSize: 11 }}>({dailyPill.dateLabel}) ›</span>
-          </button>
         )}
 
         {/* 지도 위 탐색 도구: 거래유형을 사이드바로 안 가고 바로 바꿀 수 있게 */}
@@ -838,41 +840,32 @@ export default function MapTab({
                 ))}
               </div>
               <span style={{ width: 1, alignSelf: 'stretch', background: PALETTE.border, flexShrink: 0, margin: '2px 2px' }} />
-              {filterButtons.map((b) => {
-                const on = !b.display && !!b.value;
-                const isOpen = openFilter?.id === b.id;
+              {/* v306: 필터 7개(평형·연식·가격·세대수·역세권·초등학교)를 버튼 하나로 — 줄이 옆으로 넘쳐 레이어 버튼이 다른 버튼을 덮던 문제.
+                  누르면 한 창에 모든 조건이 나온다. 켠 조건 수를 버튼에 적는다. 핀 가격은 지도 왼쪽 세로 토글로. 시세 켜기도 왼쪽 도구로. */}
+              {(() => {
+                const onList = filterButtons.filter((b) => !b.display && b.value);
+                const isOpen = openFilter?.id === 'all';
+                const on = onList.length > 0;
                 return (
                   <button
-                    key={b.id}
                     type="button"
-                    data-filter-btn={b.id}
-                    onClick={toggleFilter(b.id)}
+                    data-filter-btn="all"
+                    onClick={toggleFilter('all')}
+                    title={on ? `켠 조건: ${onList.map((b) => `${b.name} ${b.value}`).join(', ')}` : '평형·연식·가격·세대수·역세권·초등학교 조건'}
                     style={{
                       flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', cursor: 'pointer',
                       border: `1px solid ${on || isOpen ? PALETTE.accent : PALETTE.border}`, borderRadius: 8, padding: '6px 10px',
-                      background: on ? PALETTE.accentSoft : '#fff', color: on ? PALETTE.accent : PALETTE.textPrimary, fontSize: 12, fontWeight: on ? 700 : 500,
+                      background: on ? PALETTE.accentSoft : '#fff', color: on ? PALETTE.accent : PALETTE.textPrimary, fontSize: 12, fontWeight: 700,
                     }}
                   >
-                    {b.value && !b.display ? b.value : b.display ? `${b.name}: ${b.value}` : b.name}
+                    ⚙️ 필터{on ? ` ${onList.length}` : ''}
                     <span style={{ fontSize: 9, color: PALETTE.textMuted, transform: isOpen ? 'rotate(180deg)' : 'none' }}>▼</span>
                   </button>
                 );
-              })}
+              })()}
               {anyFilterOn && (
                 <button type="button" onClick={resetFilters} style={{ flexShrink: 0, border: 'none', background: 'transparent', color: PALETTE.textMuted, fontSize: 11.5, cursor: 'pointer', whiteSpace: 'nowrap', padding: '6px 4px' }}>
                   ↺ 초기화
-                </button>
-              )}
-              {/* v269: 시세 말풍선·지역 색칠 켜기/끄기(기본 꺼짐 — 지도를 가볍고 빠르게) */}
-              {toggleMarketLayer && (
-                <button type="button" className="portal-pill" data-market-layer={marketLayerOn ? 'on' : 'off'} onClick={toggleMarketLayer}
-                  title="지역별 평균 시세 말풍선과 색칠을 지도에 표시해요(켜면 지도가 조금 무거워져요)"
-                  style={{
-                    flexShrink: 0, border: `1px solid ${marketLayerOn ? PALETTE.accent : PALETTE.border}`, borderRadius: 8, padding: '6px 10px',
-                    background: marketLayerOn ? PALETTE.accentSoft : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                    color: marketLayerOn ? PALETTE.accent : PALETTE.textSecondary, whiteSpace: 'nowrap',
-                  }}>
-                  📊 시세 {marketLayerOn ? '켜짐' : '꺼짐'}
                 </button>
               )}
               <button
@@ -881,8 +874,6 @@ export default function MapTab({
                 data-layer-btn="1"
                 onClick={() => setLayerPanelOpen((v) => !v)}
                 style={{
-                  // v240: 줄이 옆으로 넘쳐도(폰) 레이어 버튼은 오른쪽 끝에 붙어 늘 보이게(sticky). 아래로 지나가는 버튼은 흰 그림자로 가린다.
-                  position: 'sticky', right: 0, zIndex: 1, boxShadow: '-10px 0 8px -2px rgba(255,255,255,0.96)',
                   flexShrink: 0, marginLeft: 'auto', border: `1px solid ${layerPanelOpen ? PALETTE.accent : PALETTE.border}`, borderRadius: 8,
                   padding: '6px 10px', background: layerPanelOpen ? PALETTE.accentSoft : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer',
                   color: layerPanelOpen ? PALETTE.accent : PALETTE.textPrimary, whiteSpace: 'nowrap',
@@ -892,6 +883,66 @@ export default function MapTab({
               </button>
             </div>
           </div>
+          {openFilter?.id === 'all' && typeof document !== 'undefined' && createPortal(
+            // v306: 모든 조건을 한 창에 — 조건마다 칩, 가격은 프리셋+직접 입력. 칩을 눌러도 창은 열어 둔다(여러 조건을 이어 고르게).
+            <div
+              ref={filterPopRef}
+              data-filter-panel="1"
+              style={{
+                position: 'fixed', left: openFilter.left, top: openFilter.top, width: 316, maxWidth: 'calc(100vw - 16px)',
+                maxHeight: `calc(100vh - ${Math.round(openFilter.top) + 12}px)`, overflowY: 'auto', zIndex: 400, background: '#fff', borderRadius: 12,
+                border: `1px solid ${PALETTE.border}`, boxShadow: '0 8px 24px rgba(0,0,0,0.18)', padding: '10px 12px', fontSize: 12.5, color: PALETTE.textPrimary, boxSizing: 'border-box',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
+                <b style={{ fontSize: 13 }}>⚙️ 필터</b>
+                {anyFilterOn && (
+                  <button type="button" onClick={resetFilters} style={{ marginLeft: 8, border: 'none', background: 'transparent', color: PALETTE.accent, fontSize: 11.5, cursor: 'pointer', padding: 0 }}>↺ 모두 해제</button>
+                )}
+                <button type="button" aria-label="필터 닫기" onClick={() => setOpenFilter(null)} style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: PALETTE.textMuted, fontSize: 15, cursor: 'pointer', padding: 0 }}>✕</button>
+              </div>
+              {filterButtons.filter((b) => !b.display).map((b) => (
+                <div key={b.id} data-filter-section={b.id} style={{ padding: '8px 0', borderTop: `1px solid ${PALETTE.border}` }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: PALETTE.textSecondary, marginBottom: 6 }}>
+                    {b.name}
+                    {b.id === 'hh' && <span style={{ fontWeight: 400, color: PALETTE.textMuted }}> · 단지 식별정보 기준</span>}
+                    {(b.id === 'station' || b.id === 'school') && <span style={{ fontWeight: 400, color: PALETTE.textMuted }}> · 직선거리</span>}
+                    {b.id === 'size' && <span style={{ fontWeight: 400, color: PALETTE.textMuted }}> · 공급면적 추정(84㎡ ≈ 34평)</span>}
+                  </div>
+                  {b.id === 'price' ? (
+                    <>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        <button type="button" onClick={() => { setBudgetSearchOpen(false); }} style={chipStyle(!priceOn)}>전체</button>
+                        {PRICE_PRESETS.map((n) => (
+                          <button key={n} type="button" onClick={() => { setBudgetAmount(String(n)); setBudgetSearchOpen(true); }} style={chipStyle(priceOn && Number(budgetAmount) === n)}>{n}억 이하</button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                        <input
+                          type="number" min="0" step="0.5" placeholder="직접 입력" value={budgetDraft}
+                          onChange={(e) => setBudgetDraft(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { const n = Number(budgetDraft); if (n > 0) { setBudgetAmount(String(n)); setBudgetSearchOpen(true); } } }}
+                          style={{ width: 80, padding: '5px 7px', borderRadius: 6, border: `1px solid ${PALETTE.border}`, fontSize: 12 }}
+                        />
+                        <span style={{ fontSize: 11.5, color: PALETTE.textMuted }}>억 이하</span>
+                        <button type="button" onClick={() => { const n = Number(budgetDraft); if (n > 0) { setBudgetAmount(String(n)); setBudgetSearchOpen(true); } }} style={{ marginLeft: 'auto', ...chipStyle(true) }}>적용</button>
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {b.opts.map(([k, l]) => (
+                        <button key={k} type="button" data-filter-opt={`${b.id}:${k}`} onClick={() => b.set(k)} style={chipStyle(b.cur === k)}>{l}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div style={{ borderTop: `1px solid ${PALETTE.border}`, paddingTop: 8, fontSize: 10.5, color: PALETTE.textMuted, lineHeight: 1.45 }}>
+                고른 조건에 맞는 단지만 지도와 목록에 남아요. 핀 가격(총액·34평·평당)은 지도 왼쪽 세로 버튼에서 바꿔요.
+              </div>
+            </div>,
+            document.body,
+          )}
           {openFilter && openBtn && typeof document !== 'undefined' && createPortal(
             <div
               ref={filterPopRef}
