@@ -1899,23 +1899,63 @@ export default function HomeClient() {
   }, [viewMode, dailyHighs]);
   const dailyHighMap = dailyHighs?.map;
   // v297: 관심 단지 중 최근 일일 신고(수도권)에 새 거래가 잡힌 단지 — key → { n, p, ar, high, date }
+  // v301: 관심 단지는 최근 7일 리포트에서 새 신고를 찾는다(그날 못 봤어도 남게). 서버가 맞는 거래만 돌려준다(/api/daily-report?k=…).
+  const starKeysSig = useMemo(() => starredApts.map((r) => `${r.regionCode}|${r.dong || ''}|${r.apt}`).sort().join('\n'), [starredApts]);
+  const [starWeek, setStarWeek] = useState(null); // { sig, latest, map: key → { n, p, ar, high, date, list } }
+  useEffect(() => {
+    if (viewMode !== 'map' || !starKeysSig || starWeek?.sig === starKeysSig) return undefined;
+    let cancelled = false;
+    const qs = starKeysSig.split('\n').map((k) => `k=${encodeURIComponent(k)}`).join('&');
+    fetch(`/api/daily-report?days=7&${qs}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (cancelled) return;
+        const map = new Map();
+        (j?.hits || []).forEach((t) => {
+          const key = `${t.c}|${t.g}|${t.a}`;
+          const g = map.get(key) || { n: 0, p: 0, ar: null, high: false, date: '', list: [] };
+          g.n += 1;
+          if (t.p > g.p) { g.p = t.p; g.ar = t.ar; }
+          if (t.high) g.high = true;
+          if (!g.date || t.rd > g.date) g.date = t.rd;
+          g.list.push(t);
+          map.set(key, g);
+        });
+        map.forEach((g) => g.list.sort((a, b) => (b.rd > a.rd ? 1 : b.rd < a.rd ? -1 : b.p - a.p)));
+        setStarWeek({ sig: starKeysSig, latest: (j?.dates || [])[0] || '', days: (j?.dates || []).length, map });
+      })
+      .catch(() => { if (!cancelled) setStarWeek({ sig: starKeysSig, latest: '', days: 0, map: new Map() }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, starKeysSig]);
   const starNews = useMemo(() => {
-    if (!starredApts.length || !dailyHighs?.news?.size) return null;
+    if (!starredApts.length) return null;
+    const week = starWeek?.sig === starKeysSig ? starWeek : null;
+    if (!week && !dailyHighs?.news?.size) return null;
     const m = new Map();
     starredApts.forEach((r) => {
       const key = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
+      if (week) {
+        const g = week.map.get(key);
+        if (g) m.set(key, { ...g, week: true, latest: g.date === week.latest });
+        return;
+      }
       const nw = dailyHighs.news.get(key);
-      if (nw) m.set(key, { ...nw, high: Boolean(dailyHighMap?.get(key)), date: dailyHighs.date });
+      if (nw) m.set(key, { ...nw, high: Boolean(dailyHighMap?.get(key)), date: dailyHighs.date, latest: true });
     });
     return m.size ? m : null;
-  }, [starredApts, dailyHighs, dailyHighMap]);
+  }, [starredApts, starKeysSig, starWeek, dailyHighs, dailyHighMap]);
   // v298: 지금 연 단지가 최근 일일 신고(수도권 아파트 매매)에 새로 잡혔으면 그 거래들 — 단지 상세 실거래 내역 NEW 표시
   const detailNews = useMemo(() => {
-    if (!selectedApt?.apt || propertyType !== 'apt' || isSilv || !dailyHighs?.news?.size) return null;
+    if (!selectedApt?.apt || propertyType !== 'apt' || isSilv) return null;
+    // v301: 관심 단지면 최근 7일치(거래마다 공개일 rd)
+    const wk = starNews?.get(starIdOf(selectedApt));
+    if (wk?.week) return { date: wk.date, list: wk.list || [], week: true };
+    if (!dailyHighs?.news?.size) return null;
     const nw = dailyHighs.news.get(starIdOf(selectedApt));
     return nw ? { date: dailyHighs.date, list: nw.list || [] } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedApt, propertyType, isSilv, dailyHighs]);
+  }, [selectedApt, propertyType, isSilv, dailyHighs, starNews]);
 
   const mapComplexes = useMemo(() => {
     const seen = new Set();
