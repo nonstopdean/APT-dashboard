@@ -1946,16 +1946,35 @@ export default function HomeClient() {
     return m.size ? m : null;
   }, [starredApts, starKeysSig, starWeek, dailyHighs, dailyHighMap]);
   // v298: 지금 연 단지가 최근 일일 신고(수도권 아파트 매매)에 새로 잡혔으면 그 거래들 — 단지 상세 실거래 내역 NEW 표시
+  // v302: 관심 단지가 아니어도 단지 상세를 열면 그 단지 최근 7일 새 신고를 따로 받는다(서버가 맞는 거래만, CDN 10분)
+  const detailKey = selectedApt?.apt && propertyType === 'apt' && !isSilv && viewMode === 'map' ? starIdOf(selectedApt) : '';
+  const [detailWeek, setDetailWeek] = useState(null); // { key, list, date }
+  useEffect(() => {
+    if (!detailKey || starNews?.get(detailKey)?.week || detailWeek?.key === detailKey) return undefined;
+    let cancelled = false;
+    fetch(`/api/daily-report?days=7&k=${encodeURIComponent(detailKey)}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (cancelled) return;
+        const list = (j?.hits || []).slice().sort((a, b) => (b.rd > a.rd ? 1 : b.rd < a.rd ? -1 : b.p - a.p));
+        setDetailWeek({ key: detailKey, list, date: list[0]?.rd || '' });
+      })
+      .catch(() => { if (!cancelled) setDetailWeek({ key: detailKey, list: [], date: '' }); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailKey]);
   const detailNews = useMemo(() => {
     if (!selectedApt?.apt || propertyType !== 'apt' || isSilv) return null;
     // v301: 관심 단지면 최근 7일치(거래마다 공개일 rd)
     const wk = starNews?.get(starIdOf(selectedApt));
     if (wk?.week) return { date: wk.date, list: wk.list || [], week: true };
+    // v302: 다른 단지도 따로 받은 최근 7일치
+    if (detailWeek?.key === starIdOf(selectedApt)) return detailWeek.list.length ? { date: detailWeek.date, list: detailWeek.list, week: true } : null;
     if (!dailyHighs?.news?.size) return null;
     const nw = dailyHighs.news.get(starIdOf(selectedApt));
     return nw ? { date: dailyHighs.date, list: nw.list || [] } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedApt, propertyType, isSilv, dailyHighs, starNews]);
+  }, [selectedApt, propertyType, isSilv, dailyHighs, starNews, detailWeek]);
 
   const mapComplexes = useMemo(() => {
     const seen = new Set();
