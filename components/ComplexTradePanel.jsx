@@ -188,7 +188,9 @@ export default function ComplexTradePanel({
     return m;
   }, [newList]);
   const newOf = (t) => (newMap ? newMap.get(newSig(t.year, t.month, t.day, t.area, floorOf(t), priceOfDeal(t, 'trade'))) : null);
-  const newDay = dailyNews?.date ? `${Number(String(dailyNews.date).slice(4, 6))}/${Number(String(dailyNews.date).slice(6, 8))}` : '';
+  const mdOf = (d8) => (d8 ? `${Number(String(d8).slice(4, 6))}/${Number(String(d8).slice(6, 8))}` : '');
+  const newDay = mdOf(dailyNews?.date);
+  const week = Boolean(dailyNews?.week); // v301: 관심 단지는 최근 7일치(거래마다 공개일 rd)
 
   return (
     <div data-trade-panel="1" style={{ color: BLUE.ink }}>
@@ -331,7 +333,7 @@ export default function ComplexTradePanel({
       {newList && (
         <div data-trade-news="1" style={{ marginBottom: 16, border: `1px solid ${BLUE.line}`, borderRadius: 14, padding: '10px 12px', background: BLUE.softer }}>
           <div style={{ fontSize: 12.5, fontWeight: 800, color: BLUE.ink, marginBottom: 6 }}>
-            🆕 {newDay} 새로 공개된 신고 {newList.length}건
+            🆕 {week ? '최근 7일' : newDay} 새로 공개된 신고 {newList.length}건
             {newList.some((x) => x.high) && <span style={newBadge(true)}>신고가</span>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -343,11 +345,12 @@ export default function ComplexTradePanel({
                 style={{ border: 'none', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, cursor: 'pointer', background: '#fff', color: BLUE.ink, boxShadow: `inset 0 0 0 1px ${x.high ? '#FCA5A5' : BLUE.line}` }}
               >
                 <b>{fmtEok(x.p, 2)}</b> · {supplyPyeong(x.ar)}평{x.f != null && x.f !== '' ? ` ${x.f}층` : ''} · {x.m}/{x.d}
+                {week && x.rd && <span style={{ color: BLUE.muted, fontSize: 10.5 }}> ({mdOf(x.rd)} 공개)</span>}
                 {x.high && <span style={{ marginLeft: 4, color: '#EF4444', fontWeight: 800 }}>🔺</span>}
               </button>
             ))}
           </div>
-          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준 · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
+          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준{week ? '(관심 단지는 최근 7일)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
         </div>
       )}
 
@@ -395,7 +398,7 @@ export default function ComplexTradePanel({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: BLUE.ink }}>
                     {ymd(t)}
-                    {nw && <span data-trade-row-new="1" title={`${newDay} 일일 신고에서 새로 공개된 거래`} style={newBadge(false)}>NEW</span>}
+                    {nw && <span data-trade-row-new="1" title={`${nw.rd ? mdOf(nw.rd) : newDay} 일일 신고에서 새로 공개된 거래`} style={newBadge(false)}>NEW</span>}
                     {nw?.high && <span data-trade-row-high="1" title={nw.pm ? `이전 최고 ${fmtEok(nw.pm, 2)}` : '신고가'} style={newBadge(true)}>신고가</span>}
                   </div>
                   <div style={{ marginTop: 3 }}>
