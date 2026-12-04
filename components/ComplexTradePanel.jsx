@@ -367,7 +367,7 @@ export default function ComplexTradePanel({
                   <b>{fmtEok(x.p, 2)}</b> · {supplyPyeong(x.ar)}평{x.f != null && x.f !== '' ? ` ${x.f}층` : ''} · {x.m}/{x.d}
                   {week && x.rd && <span style={{ color: BLUE.muted, fontSize: 10.5 }}> ({mdOf(x.rd)} 공개)</span>}
                   {df != null && (
-                    <span data-trade-news-diff={df} style={{ marginLeft: 4, fontSize: 10.5, fontWeight: 700, color: df > 0 ? '#EF4444' : df < 0 ? '#3B6FE0' : BLUE.muted }}>
+                    <span data-trade-news-diff={df} style={{ marginLeft: 4, fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', color: df > 0 ? '#EF4444' : df < 0 ? '#3B6FE0' : BLUE.muted }}>
                       직전 대비 {diffText(df)}
                     </span>
                   )}
