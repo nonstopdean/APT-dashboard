@@ -8,6 +8,26 @@ export async function GET(request) {
   if (!kvReady()) return Response.json({ index: [], report: null, error: '저장소가 연결되지 않았어요.' });
   const { searchParams } = new URL(request.url);
   const index = (await kvGet('daily:index')) || [];
+  // v301: 관심 단지 최근 며칠 새 신고만 — ?k=지역|동|단지 (여러 번, 최대 30개) &days=7(최대 7). 리포트 전체 대신 맞는 거래만 돌려준다.
+  const keys = [...new Set(searchParams.getAll('k').map((s) => String(s).slice(0, 120)))].filter((s) => s.split('|').length === 3).slice(0, 30);
+  if (keys.length) {
+    const days = Math.min(7, Math.max(1, parseInt(searchParams.get('days'), 10) || 7));
+    const dates = index.slice(0, days);
+    const want = new Set(keys);
+    const sig = (t) => `${t.c}|${t.g}|${t.a}|${t.ar}|${t.f}|${t.y}.${t.m}.${t.d}|${t.p}`;
+    const reports = await Promise.all(dates.map((d) => Promise.resolve().then(() => kvGet(`daily:report:${d}`)).catch(() => null)));
+    const hits = [];
+    reports.forEach((rep, i) => {
+      if (!rep) return;
+      const highs = new Map((rep.highs || []).map((h) => [sig(h), h.pm || null]));
+      (rep.trades || []).forEach((t) => {
+        if (!want.has(`${t.c}|${t.g}|${t.a}`)) return;
+        const s = sig(t);
+        hits.push({ rd: dates[i], c: t.c, g: t.g, a: t.a, ar: t.ar, f: t.f, y: t.y, m: t.m, d: t.d, p: t.p, high: highs.has(s), pm: highs.get(s) || null });
+      });
+    });
+    return Response.json({ dates, hits }, { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } });
+  }
   const want = String(searchParams.get('date') || '').trim();
   const date = /^\d{8}$/.test(want) && index.includes(want) ? want : index[0];
   const report = date ? await kvGet(`daily:report:${date}`) : null;
