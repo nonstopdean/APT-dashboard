@@ -202,13 +202,25 @@ export default function MapTab({
     [complexCompare, kwNorm, matchKw, listStation, listSchool, elemSchools, listHH, hhData],
   );
   // v238: 오른쪽 목록에 실제로 보여줄 전체 줄과, 그중 그릴 개수(20개씩). 목록 종류가 바뀌면 다시 20개부터.
-  const listAll = useMemo(
+  const listBase = useMemo(
     () => (kwRows || (clusterRows || budgetMatches)?.filter(nearStation) || mapPanelList || []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [kwRows, clusterRows, budgetMatches, mapPanelList, listStation, listSchool, listHH],
   );
+  // v305: 최근 일일 신고에 새 거래가 잡힌 단지(🆕·🔺)만 보기
+  const [freshOnly, setFreshOnly] = useState(false);
+  const isFreshRow = (c) => {
+    const k = mapComplexCoordByKey.get(`${c.regionCode}|${c.dong}|${c.apt}`);
+    return Boolean(k && (k.fresh || k.newHigh));
+  };
+  const freshCount = useMemo(() => listBase.filter(isFreshRow).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listBase, mapComplexCoordByKey]);
+  const listAll = useMemo(() => (freshOnly ? listBase.filter(isFreshRow) : listBase),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listBase, freshOnly, mapComplexCoordByKey]);
   const [listLimit, setListLimit] = useState(20);
-  useEffect(() => { setListLimit(20); }, [kwRows, clusterRows, budgetMatches, mapPanelList]);
+  useEffect(() => { setListLimit(20); }, [kwRows, clusterRows, budgetMatches, mapPanelList, freshOnly]);
   // 예: "역 500m·초교 300m 이내·500세대 이상"
   const distLabel = [stationOn && `역 ${listStation === '500' ? '500m' : '1km'}`, schoolOn && `초교 ${listSchool}m`].filter(Boolean).join('·');
   const locLabel = [distLabel && `${distLabel} 이내`, hhOn && `${Number(listHH).toLocaleString()}세대 이상`].filter(Boolean).join('·');
@@ -1412,6 +1424,18 @@ export default function MapTab({
                   현재 화면의 거래 있는 단지{locOn ? `(${locLabel})` : ''} {mapPanelList.total ?? mapPanelList.length}개{(mapPanelList.total ?? 0) > mapPanelList.length ? ` (${mapPanelList.length}개까지 표시)` : ''}
                 </div>
               )}
+              {(freshCount > 0 || freshOnly) && (
+                <div data-fresh-filter="1" style={{ padding: '6px 14px', borderBottom: `1px solid ${PALETTE.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button" data-fresh-only={freshOnly ? '1' : '0'} onClick={() => setFreshOnly((v) => !v)}
+                    title="가장 최근 수도권 일일 신고에 새 매매 거래가 공개된 단지만 보여요"
+                    style={{ ...chipStyle(freshOnly), padding: '3px 9px', fontSize: 10.5 }}
+                  >
+                    🆕 새 신고 단지만 {freshCount}
+                  </button>
+                  {freshOnly && <span style={{ fontSize: 10, color: PALETTE.textMuted }}>최근 일일 신고 기준</span>}
+                </div>
+              )}
               {/* v238: 목록은 20개씩만 그린다("더 보기"로 20개씩 추가). 예전엔 화면 속 단지 400여 개를 한 번에 그리면서 줄마다
                   가까운 역·초등학교 거리까지 계산해 지도가 느려졌다. 역·학교·세대수는 단지를 누르면 상세에서 본다. */}
               {listAll.slice(0, listLimit).map((c, i) => {
@@ -1449,6 +1473,11 @@ export default function MapTab({
                           {coord && coord.newHigh && (
                             <span title={`최근 일일 신고에서 신고가: 전용 ${Math.round(coord.newHigh.ar)}㎡ ${(coord.newHigh.p / 10000).toFixed(2)}억${coord.newHigh.pm ? ` (이전 최고 ${(coord.newHigh.pm / 10000).toFixed(2)}억)` : ''}`}
                               style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, color: '#fff', background: PALETTE.up, borderRadius: 4, padding: '1px 4px' }}>🔺 신고가</span>
+                          )}
+                          {/* v305: 최근 일일 신고에 새 거래(신고가 아님) */}
+                          {coord && !coord.newHigh && coord.fresh > 0 && (
+                            <span data-list-fresh="1" title={`최근 일일 신고에서 새로 공개된 매매 ${coord.fresh}건`}
+                              style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, color: '#fff', background: PALETTE.accent, borderRadius: 4, padding: '1px 4px' }}>NEW {coord.fresh}</span>
                           )}
                         </div>
                         <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>{regionLabel(c.regionCode)} {c.dong}{built > 0 ? ` · ${built}년` : ''}{c.count != null ? ` · ${c.count}건` : ''}{hh ? ` · ${hh.toLocaleString()}세대` : ''}</div>
