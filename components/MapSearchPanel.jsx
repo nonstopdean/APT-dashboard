@@ -200,7 +200,7 @@ export default function MapSearchPanel({
             )}
             {/* v293: 관심 단지를 시장분석 "단지 비교"로 한 번에 */}
             {onCompareStars && starredApts.length >= 2 && (
-              <button type="button" data-starred-compare="1" onClick={onCompareStars} title="관심 단지를 시장분석 단지 비교로 보내기(최대 8개)"
+              <button type="button" data-starred-compare="1" onClick={onCompareStars} title="관심 단지를 비교분석 탭의 단지 비교로 보내기(최대 8개)"
                 style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: P.accentDark || P.accent, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: '2px 0' }}>
                 📊 비교하기
               </button>
