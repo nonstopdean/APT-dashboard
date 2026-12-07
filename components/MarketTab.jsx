@@ -7,11 +7,18 @@ import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
 import {
   PALETTE, fmtPct, fmtManwon, fmtWon, labelFor, monthLabel,
 } from '../lib/ui-helpers';
-import MarketCompare from './MarketCompare';
 import TradeReport from './TradeReport';
 import DailyReport from './DailyReport';
 
-// 시장분석센터 탭. app/page.jsx 안에 있던 viewMode === 'market' 블록을 그대로 옮긴 것.
+// v307: 시장분석센터 한 탭에 12개 보기가 몰려 있던 것을 탭 3개로 나눴다. 단지·지역 비교는 비교분석 탭(CompareTab)으로.
+const SECTION_META = {
+  market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
+  daily: { icon: '🗓️', title: '수도권 일일 신고', desc: '매일 아침 저장한 수도권 새 실거래 신고를 날짜별로 봅니다(지역 선택과 무관).' },
+  report: { icon: '🧾', title: '실거래 리포트', desc: '불러온 기간 전체 거래에서 신고가·주요 거래를 블로그 글처럼 정리합니다.' },
+};
+const METRIC_VIEWS = [['overview', '요약'], ['intensity', '시장강도'], ['compare', '가격비교'], ['momentum', '상승 모멘텀'], ['volume', '거래량'], ['highs', '신고가·하락'], ['distribution', '가격분포'], ['signals', '시장신호']];
+
+// 시장분석 탭들. app/page.jsx 안에 있던 viewMode === 'market' 블록을 옮긴 것.
 export default function MarketTab({
   comparePickerValue, addRegionAndFetch, selected, removeRegion, status,
   analyticsPeriod, setAnalyticsPeriod, advancedAnalytics,
@@ -21,18 +28,56 @@ export default function MarketTab({
   isRent = false, pinnedComplexes = [], // v247: 단지·지역 비교용
   starredApts = [], compareSeed = 0, // v293: 관심 단지 → 단지 비교
   allTx = [], // v249: 실거래 리포트(불러온 기간 전체)
+  section = 'market', setViewMode = null, onOpenCompare = null, // v307: 탭 분리 — market(시장지표)|daily(일일 신고)|report(실거래 리포트)
 }) {
+  const meta = SECTION_META[section] || SECTION_META.market;
+  // v307: 예전에 한 탭 안의 버튼이던 보기가 남아 있으면(단지·지역 비교 등) 요약으로 돌린다.
+  const view = METRIC_VIEWS.some(([k]) => k === analyticsView) ? analyticsView : 'overview';
   return (
     <div style={{ padding: '20px 20px 44px', maxWidth: 1400, margin: '0 auto' }}>
+      {/* v307: 시장 관련 탭끼리 바로 오가는 줄(단지·지역 비교는 비교분석 탭으로 옮겼다) */}
+      <div data-market-sections="1" className="no-print" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+        {Object.entries(SECTION_META).map(([k, m]) => (
+          <button
+            key={k} type="button" data-market-section={k}
+            onClick={() => setViewMode && setViewMode(k)}
+            style={{
+              padding: '7px 13px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+              border: `1px solid ${section === k ? PALETTE.accent : PALETTE.border}`,
+              background: section === k ? PALETTE.accent : PALETTE.panel, color: section === k ? '#fff' : PALETTE.textPrimary,
+            }}
+          >
+            {m.icon} {m.title}
+          </button>
+        ))}
+        {onOpenCompare && (
+          <>
+            <button type="button" data-market-section="complexes" onClick={() => onOpenCompare('complexes')}
+              style={{ padding: '7px 13px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px dashed ${PALETTE.borderStrong}`, background: PALETTE.panel, color: PALETTE.textSecondary }}>
+              ⚖️ 단지 비교 →
+            </button>
+            <button type="button" data-market-section="regions" onClick={() => onOpenCompare('regions')}
+              style={{ padding: '7px 13px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px dashed ${PALETTE.borderStrong}`, background: PALETTE.panel, color: PALETTE.textSecondary }}>
+              🗺️ 지역 비교 →
+            </button>
+          </>
+        )}
+      </div>
       <div style={{ marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
         <div>
-          <h1 className="dash-title" style={{ ...styles.sectionTitle, fontSize: 26, marginBottom: 5 }}>시장분석센터</h1>
-          <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: 0 }}>현재 조회한 실거래를 바탕으로 가격·거래량·신고가·고점대비 하락폭을 한 화면에서 확인합니다.</p>
+          <h1 className="dash-title" style={{ ...styles.sectionTitle, fontSize: 26, marginBottom: 5 }}>{meta.title}</h1>
+          <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: 0 }}>{meta.desc}</p>
         </div>
         <button className="ui-btn no-print" style={{ ...styles.btn, width: 'auto', padding: '8px 14px', fontSize: 12.5 }} onClick={() => window.print()}>
           📄 PDF로 내보내기
         </button>
       </div>
+      {section === 'daily' && (
+        <div style={{ marginBottom: 12 }}>
+          <DailyReport setSelectedApt={setSelectedApt} styles={styles} />
+        </div>
+      )}
+      {section !== 'daily' && (
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
         <label style={styles.label}>분석할 지역 추가</label>
         <select
@@ -68,6 +113,15 @@ export default function MarketTab({
           <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>
         )}
       </div>
+      )}
+      {/* v249: 실거래 리포트(블로그식) — 분석기간과 상관없이 불러온 거래 전체로 신고가를 본다 */}
+      {section === 'report' && (
+        <div style={{ marginBottom: 12 }}>
+          <TradeReport tx={allTx} isRent={isRent} setSelectedApt={setSelectedApt} styles={styles} />
+        </div>
+      )}
+      {section === 'market' && (
+      <>
       <div style={{ ...styles.card, marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} className="ui-card no-print">
         <span style={{ fontSize: 12, fontWeight: 700 }}>분석기간</span>
         {['3', '6', '12'].map((v) => (
@@ -88,34 +142,11 @@ export default function MarketTab({
         ))}
       </div>
       <div style={{ ...styles.card, marginBottom: 12, display: 'flex', gap: 6, flexWrap: 'wrap' }} className="ui-card no-print">
-        {[['daily', '수도권 일일 신고'], ['complexes', '단지 비교'], ['regions', '지역 비교'], ['report', '신고가·주요 거래'], ['overview', '요약'], ['intensity', '시장강도'], ['compare', '가격비교'], ['momentum', '상승 모멘텀'], ['volume', '거래량'], ['highs', '신고가·하락'], ['distribution', '가격분포'], ['signals', '시장신호']].map(([k, l]) => (
-          <button key={k} className="portal-pill" onClick={() => setAnalyticsView(k)} style={{ background: analyticsView === k ? PALETTE.textPrimary : PALETTE.panelAlt, color: analyticsView === k ? '#fff' : PALETTE.textPrimary }}>{l}</button>
+        {METRIC_VIEWS.map(([k, l]) => (
+          <button key={k} className="portal-pill" data-metric-view={k} onClick={() => setAnalyticsView(k)} style={{ background: view === k ? PALETTE.textPrimary : PALETTE.panelAlt, color: view === k ? '#fff' : PALETTE.textPrimary }}>{l}</button>
         ))}
       </div>
-      {/* v247: 단지 비교·지역 비교(아실·호갱노노식) */}
-      {(analyticsView === 'complexes' || analyticsView === 'regions') && (
-        <div style={{ marginBottom: 12 }}>
-          <MarketCompare
-            view={analyticsView} rows={advancedAnalytics.rows} tx={advancedAnalytics.tx} isRent={isRent}
-            selected={selected} pinnedComplexes={pinnedComplexes} setSelectedApt={setSelectedApt} styles={styles}
-            starredApts={starredApts} compareSeed={compareSeed}
-            periodStart={advancedAnalytics.cutoff} periodMonths={parseInt(analyticsPeriod, 10) || 6}
-          />
-        </div>
-      )}
-      {/* v249: 실거래 리포트(블로그식) — 분석기간과 상관없이 불러온 거래 전체로 신고가를 본다 */}
-      {/* v250: 수도권 일일 신고(매일 아침 저장분, 지역 선택과 무관) */}
-      {analyticsView === 'daily' && (
-        <div style={{ marginBottom: 12 }}>
-          <DailyReport setSelectedApt={setSelectedApt} styles={styles} />
-        </div>
-      )}
-      {analyticsView === 'report' && (
-        <div style={{ marginBottom: 12 }}>
-          <TradeReport tx={allTx} isRent={isRent} setSelectedApt={setSelectedApt} styles={styles} />
-        </div>
-      )}
-      {analyticsView === 'intensity' && (
+      {view === 'intensity' && (
         <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card">
           <h2 style={styles.sectionTitle}>시장강도</h2>
           <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '-6px 0 14px' }}>
@@ -159,7 +190,7 @@ export default function MarketTab({
           )}
         </div>
       )}
-      {analyticsView === 'overview' && (
+      {view === 'overview' && (
         <>
           <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card">
             <h2 style={styles.sectionTitle}>월별 거래량</h2>
@@ -195,7 +226,7 @@ export default function MarketTab({
           </div>
         </>
       )}
-      {analyticsView === 'compare' && (
+      {view === 'compare' && (
         <div style={styles.card} className="ui-card">
           <h2 style={styles.sectionTitle}>단지 가격비교</h2>
           <p style={{ fontSize: 11, color: PALETTE.textMuted }}>최근 거래가와 기간 변동, 거래량을 동시에 비교합니다.</p>
@@ -218,7 +249,7 @@ export default function MarketTab({
           </div>
         </div>
       )}
-      {analyticsView === 'momentum' && (
+      {view === 'momentum' && (
         <div style={styles.card} className="ui-card">
           <h2 style={styles.sectionTitle}>최근 거래 모멘텀</h2>
           <p style={{ fontSize: 11, color: PALETTE.textMuted }}>선택 기간 내 마지막 두 거래의 가격 차이를 계산한 지표입니다. 같은 면적(±2㎡) 거래끼리만 비교하고, 그 거래가 3건 이상인 단지만 보여줘요.</p>
@@ -237,7 +268,7 @@ export default function MarketTab({
           ))}
         </div>
       )}
-      {analyticsView === 'volume' && (
+      {view === 'volume' && (
         <div style={styles.card} className="ui-card">
           <h2 style={styles.sectionTitle}>거래량 상위 단지</h2>
           {advancedAnalytics.volumeLeaders.map((r, i) => (
@@ -250,7 +281,7 @@ export default function MarketTab({
           ))}
         </div>
       )}
-      {analyticsView === 'distribution' && (() => {
+      {view === 'distribution' && (() => {
         const vals = advancedAnalytics.rows.map((r) => r.latest).filter((v) => Number.isFinite(v));
         if (!vals.length) return <div style={styles.card} className="ui-card">가격분포를 계산할 데이터가 없습니다.</div>;
         const min = Math.floor(Math.min(...vals) / 10000) * 10000;
@@ -280,7 +311,7 @@ export default function MarketTab({
           </div>
         );
       })()}
-      {analyticsView === 'highs' && (
+      {view === 'highs' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
           <div style={styles.card} className="ui-card">
             <h2 style={styles.sectionTitle}>신고가 후보</h2>
@@ -308,7 +339,7 @@ export default function MarketTab({
           </div>
         </div>
       )}
-      {analyticsView === 'signals' && (
+      {view === 'signals' && (
         <div style={{ display: 'grid', gap: 12 }}>
           <div style={{ ...styles.card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }} className="ui-card">
             {[['최근 거래량', `${marketSignals.recent.toLocaleString()}건`], ['이전 구간', `${marketSignals.prev.toLocaleString()}건`], ['거래량 변화', fmtPct(marketSignals.volumeChange)], ['가격 중앙값', fmtWon(marketSignals.median)]].map(([label, value]) => (
@@ -347,6 +378,8 @@ export default function MarketTab({
             </ResponsiveContainer>
           </div>
         </div>
+      )}
+      </>
       )}
       <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 12 }}>※ 모든 지표는 현재 화면에서 조회된 실거래를 기반으로 한 파생지표입니다. 면적·층·동일 평형 여부를 완전히 보정하지 않은 값은 참고용으로 표시합니다.</div>
     </div>
