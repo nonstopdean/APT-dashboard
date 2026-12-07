@@ -52,9 +52,13 @@ const DEFAULT_SELECTED = [];
 const MORE_TABS = [
   { key: 'subscriptions', label: '분양정보' },
   { key: 'analytics', label: '순위·통계' },
-  { key: 'market', label: '시장분석' },
+  // v307: 시장분석 한 탭에 몰려 있던 기능을 시장지표·일일 신고·실거래 리포트로 나눴다(단지·지역 비교는 비교분석 탭으로).
+  { key: 'market', label: '시장지표' },
+  { key: 'daily', label: '일일 신고' },
+  { key: 'report', label: '실거래 리포트' },
   { key: 'favorites', label: '즐겨찾기' },
 ];
+const MARKET_MODES = ['market', 'daily', 'report'];
 const SIDO_FULL_TO_SHORT = {
   서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 광주광역시: '광주',
   대전광역시: '대전', 울산광역시: '울산', 세종특별자치시: '세종', 경기도: '경기', 강원특별자치도: '강원',
@@ -1547,6 +1551,7 @@ export default function HomeClient() {
   const [analyticsScope, setAnalyticsScope] = useState('region');
   const [analyticsPeriod, setAnalyticsPeriod] = useState('6'); // 3|6|12
   const [analyticsView, setAnalyticsView] = useState('overview'); // overview|compare|momentum|volume|highs
+  const [compareSection, setCompareSection] = useState('basket'); // v307: 비교분석 탭 안의 보기 — basket(비교함·장기 추이) | complexes | regions
   const [compareSeed, setCompareSeed] = useState(0); // v293: 지도 관심 단지 "📊 비교하기"를 누를 때마다 +1 → 단지 비교가 관심 단지를 담는다
 
   // 시장분석센터: 같은 데이터에서 가격 모멘텀·거래강도·신고가·고점대비 하락폭을 함께 계산한다.
@@ -3754,13 +3759,13 @@ export default function HomeClient() {
             starPrices={starPrices}
             starNews={starNews}
             onRemoveStar={toggleStarApt}
-            onCompareStars={() => { setCompareSeed((n) => n + 1); setAnalyticsView('complexes'); setViewMode('market'); }}
+            onCompareStars={() => { setCompareSeed((n) => n + 1); setCompareSection('complexes'); setViewMode('compare'); }}
             onClearRecentViews={clearRecentViews}
             onPickDailyTrade={(r) => pickRecentView({ apt: r.apt, dong: r.dong, regionCode: r.regionCode, lat: mapComplexCoordByKey.get(r.key)?.lat, lng: mapComplexCoordByKey.get(r.key)?.lng })}
             onPickRecentView={pickRecentView}
             dailyList={dailyList}
             onCloseDailyList={() => setDailyListCodes(null)}
-            onOpenDailyReport={() => { setDailyListCodes(null); setAnalyticsView('daily'); setViewMode('market'); }}
+            onOpenDailyReport={() => { setDailyListCodes(null); setViewMode('daily'); }}
             recent={viewRecent}
             recentOpen={recentOpen}
             onToggleRecent={() => setRecentOpen((v) => !v)}
@@ -4107,7 +4112,7 @@ export default function HomeClient() {
           <Building2 size={20} color="#60A5FA" />
           <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em', color: '#fff' }}>도갱노노</span>
         </div>
-        <nav style={{ display: 'flex', gap: 2, height: '100%', flex: 1, minWidth: 0 }} className="main-nav">
+        <nav style={{ display: 'flex', gap: 2, height: '100%', flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none' }} className="main-nav">
           {[
             { key: 'home', label: '홈' },
             { key: 'map', label: '지도' },
@@ -4115,7 +4120,9 @@ export default function HomeClient() {
             { key: 'compare', label: '비교분석' },
             { key: 'subscriptions', label: '분양정보' },
             { key: 'analytics', label: '순위·통계' },
-            { key: 'market', label: '시장분석' },
+            { key: 'market', label: '시장지표' },
+            { key: 'daily', label: '일일신고' },
+            { key: 'report', label: '실거래리포트' },
             { key: 'favorites', label: '즐겨찾기' },
           ].map((t) => (
             <div
@@ -4302,6 +4309,9 @@ export default function HomeClient() {
           compareOptions={compareOptions} compareAResult={compareAResult} compareBResult={compareBResult} compareCResult={compareCResult}
           compareChartData={compareChartData} compareBarData={compareBarData} compareResultsList={compareResultsList}
           styles={styles}
+          compareSection={compareSection} setCompareSection={setCompareSection}
+          selected={selected} removeRegion={removeRegion} advancedAnalytics={advancedAnalytics} analyticsPeriod={analyticsPeriod}
+          starredApts={starredApts} compareSeed={compareSeed}
         />
       ) : viewMode === 'subscriptions' ? (
         <SubscriptionsTab
@@ -4322,8 +4332,10 @@ export default function HomeClient() {
           styles={styles}
           onRegionClick={(code) => { const ll = codeToLatLng[code]; if (ll) setFocusLatLng({ ...ll }); setViewMode('map'); }}
         />
-      ) : viewMode === 'market' ? (
+      ) : MARKET_MODES.includes(viewMode) ? (
         <MarketTab
+          section={viewMode} setViewMode={setViewMode}
+          onOpenCompare={(sec) => { setCompareSection(sec); setViewMode('compare'); }}
           comparePickerValue={comparePickerValue} addRegionAndFetch={addRegionAndFetch}
           selected={selected} removeRegion={removeRegion} status={status}
           analyticsPeriod={analyticsPeriod} setAnalyticsPeriod={setAnalyticsPeriod} advancedAnalytics={advancedAnalytics}
@@ -4373,7 +4385,7 @@ export default function HomeClient() {
       </div>
       )}
 
-      {viewMode !== 'compare' && viewMode !== 'subscriptions' && viewMode !== 'favorites' && viewMode !== 'analytics' && viewMode !== 'market' && (
+      {viewMode !== 'compare' && viewMode !== 'subscriptions' && viewMode !== 'favorites' && viewMode !== 'analytics' && !MARKET_MODES.includes(viewMode) && (
       <main style={styles.main} className="dash-main">
         <div>
           <h1 className="dash-title" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', margin: '0 0 4px' }}>
