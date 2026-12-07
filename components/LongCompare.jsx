@@ -289,8 +289,8 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
       )}
       {leader && (
         <div data-invest-leader="1" style={{ fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
-          종합 점수 1위는 <b style={{ color: colorOf(leader.s) }}>{leader.s.label}</b> {leader.v.toFixed(0)}점
-          {scored[1] && <> (2위 {scored[1].s.label} {scored[1].v.toFixed(0)}점)</>}
+          종합 점수 1위는 <b style={{ color: colorOf(leader.s) }}>{leader.s.label}</b> {leader.v.toFixed(1)}점
+          {scored[1] && <> (2위 {scored[1].s.label} {scored[1].v.toFixed(1)}점)</>}
           {leadsIn.length > 0 && <> · 앞선 항목: {leadsIn.join(', ')}</>}
           <span style={{ color: PALETTE.textMuted }}> — 과거 실거래 기준이라 앞으로의 수익을 보장하지 않아요.</span>
         </div>
@@ -383,7 +383,7 @@ function ScoreBreakdown({ s, color }) {
   const m = s.metrics;
   const noteOf = (k) => {
     if (k === 'defense') return m.defenseFrom === 'mdd' ? '하락기 자료가 없어 기간 최대 낙폭으로 대신' : '2021~23 하락기 낙폭';
-    if (k === 'recovery' && m.downturn?.covered && m.downturn.recovery == null) return '하락기에 떨어지지 않아 100점';
+    if (k === 'recovery' && m.downturn?.covered && m.downturn.recovery == null) return '하락기에 떨어지지 않아 뺌(방어 점수에 이미 반영)';
     return '';
   };
   return (

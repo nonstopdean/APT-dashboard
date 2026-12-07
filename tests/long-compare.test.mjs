@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
-  scorePoints, investScore, investMetrics, ymShiftLC,
+  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES,
 } from '../lib/long-compare.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -106,13 +106,13 @@ test('scorePoints: 직선·자르기·뒤집힌 구간', () => {
   assert.equal(scorePoints(null, 0, 1), null);
 });
 
-test('investScore: 6개 항목 → 52.5점, 2개 빠지면 남은 가중치로 42.857점, 2개뿐이면 null', () => {
+test('investScore(v309 가중치 50/15/10/5/10/10): 6개 항목 → 52.5점, 2개 빠지면 46.875점, 2개뿐이면 null', () => {
   const full = investScore({ growth: 2.5, defense: -17.5, recovery: 100, stability: 30, liquidity: 0, jeonse: 50 });
-  // 30×50 + 20×50 + 15×100 + 10×0 + 10×50 + 15×50 = 5250 → ÷100
+  // 성장 50×50 + 방어 15×50 + 회복 10×100 + 안정 5×0 + 거래 10×50 + 전세 10×50 = 5250 → ÷100
   near(full.score, 52.5);
   assert.equal(full.missing.length, 0);
   const part = investScore({ growth: 2.5, defense: -17.5, stability: 30, liquidity: 0 });
-  near(part.score, 3000 / 70); // (1500+1000+0+500) ÷ 70
+  near(part.score, 3750 / 80); // (2500+750+0+500) ÷ (50+15+5+10)
   assert.equal(part.missing.length, 2);
   near(part.parts.reduce((s, p) => s + p.share, 0), 100);
   assert.equal(investScore({ growth: 1, jeonse: 50 }).score, null);
@@ -126,4 +126,17 @@ test('investMetrics: 하락기 자료 없으면 방어 칸을 MDD로 대신하�
   near(def.value, -25);
   assert.ok(m.score.missing.includes('회복(하락기 회복률)'));
   assert.ok(m.score.missing.includes('성장(연평균 상승률)')); // 1년 미만
+});
+
+test('investMetrics(v309): 하락기에 안 떨어졌으면 회복은 빼고 방어만 만점', () => {
+  const s = mk('202001', '202612', 'quarter', { '2020Q1': 90, '2021Q2': 100, '2022Q4': 110, '2023Q3': 120, '2026Q4': 130 });
+  const m = investMetrics(s, { unit: 'quarter' });
+  assert.equal(m.defenseFrom, 'downturn');
+  near(m.score.parts.find((p) => p.key === 'defense').points, 100);
+  assert.equal(m.score.parts.find((p) => p.key === 'recovery'), undefined);
+  assert.ok(m.score.missing.includes('회복(하락기 회복률)'));
+});
+
+test('가중치 합계는 100', () => {
+  assert.equal(SCORE_RULES.reduce((a, r) => a + r.weight, 0), 100);
 });
