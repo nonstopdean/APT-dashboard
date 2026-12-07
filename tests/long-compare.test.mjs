@@ -1,0 +1,129 @@
+// v308 장기 투자 지표 단위 테스트. 기대값은 코드를 돌리기 전에 손으로 계산해 적었다(주석에 계산식).
+// 실행: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
+  scorePoints, investScore, investMetrics, ymShiftLC,
+} from '../lib/long-compare.js';
+
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+// 구간 범위를 만들고 값이 있는 구간만 채운다.
+const mk = (start, end, unit, vals) => bucketRange(start, end, unit).map((b) => ({ bucket: b, value: vals[b] ?? null, n: vals[b] != null ? 5 : 0 }));
+
+test('bucketStartYm', () => {
+  assert.equal(bucketStartYm('2021Q3'), '202107');
+  assert.equal(bucketStartYm('2024Q1'), '202401');
+  assert.equal(bucketStartYm('2024Q4'), '202410');
+  assert.equal(bucketStartYm('202409'), '202409');
+});
+
+test('cagrOf: 10년 두 배 → 2^(1/10)−1 = 7.1773%', () => {
+  const s = mk('201601', '202603', 'quarter', { '2016Q1': 100, '2026Q1': 200 });
+  const g = cagrOf(s);
+  near(g.years, 10);
+  near(g.cagr, (Math.pow(2, 0.1) - 1) * 100);
+  near(g.cagr, 7.17734625, 1e-6);
+  near(g.changePct, 100);
+});
+
+test('cagrOf: 1년 미만이면 CAGR 없음, 등락률만', () => {
+  const g = cagrOf(mk('202501', '202506', 'month', { 202501: 100, 202506: 110 }));
+  assert.equal(g.cagr, null);
+  near(g.changePct, 10);
+});
+
+test('drawdownOf: 100,120,90,110,130,117 → MDD −25%(120→90), 고점 대비 지금 −10%', () => {
+  const s = mk('202501', '202506', 'month', { 202501: 100, 202502: 120, 202503: 90, 202504: 110, 202505: 130, 202506: 117 });
+  const d = drawdownOf(s);
+  near(d.mdd, -25);
+  assert.equal(d.peakBucket, '202502');
+  assert.equal(d.troughBucket, '202503');
+  assert.equal(d.topBucket, '202505');
+  near(d.fromPeakNow, -10);
+});
+
+test('downturnOf: 고점 150(21.Q4) → 저점 105(23.Q2) = −30%, 지금 135 → 회복 66.67%', () => {
+  const s = mk('202001', '202612', 'quarter', {
+    '2020Q1': 100, '2021Q1': 120, '2021Q4': 150, '2022Q2': 145, '2022Q4': 110, '2023Q2': 105, '2023Q4': 115,
+    '2024Q1': 100, // 저점 구간(~2023.12) 밖이라 저점으로 안 잡힘
+    '2026Q4': 135,
+  });
+  const d = downturnOf(s);
+  assert.equal(d.covered, true);
+  assert.equal(d.peakBucket, '2021Q4');
+  assert.equal(d.troughBucket, '2023Q2');
+  near(d.drop, -30);
+  near(d.recovery, (30 / 45) * 100);
+});
+
+test('downturnOf: 하락이 없으면 낙폭 0·회복 null, 2021년 이전 자료가 없으면 covered=false', () => {
+  const up = downturnOf(mk('202001', '202612', 'quarter', { '2021Q2': 100, '2022Q4': 110, '2023Q3': 120, '2026Q4': 130 }));
+  assert.equal(up.covered, true);
+  assert.equal(up.drop, 0);
+  assert.equal(up.recovery, null);
+  const late = downturnOf(mk('202201', '202612', 'quarter', { '2022Q1': 100, '2023Q1': 90 }));
+  assert.deepEqual(late, { covered: false, reason: 'range' });
+  const noData = downturnOf(mk('202001', '202612', 'quarter', { '2024Q1': 100 }));
+  assert.deepEqual(noData, { covered: false, reason: 'data' });
+});
+
+test('volatilityOf: 등락률 +10,−10,+10,−10% → 표준편차 0.11547 × √12 = 40%', () => {
+  const s = mk('202501', '202505', 'month', { 202501: 100, 202502: 110, 202503: 99, 202504: 108.9, 202505: 98.01 });
+  near(volatilityOf(s, 'month'), 40, 1e-6);
+  near(volatilityOf(s, 'quarter'), 40 / Math.sqrt(3), 1e-6);
+  assert.equal(volatilityOf(s.slice(0, 4), 'month'), null); // 등락률 3개
+});
+
+test('volumeTrend: 앞 12개월 120건 → 최근 12개월 180건 = +50%, 신고 덜 끝난 달 제외', () => {
+  const counts = new Map();
+  for (let ym = '202411'; ym <= '202510'; ym = ymShiftLC(ym, 1)) counts.set(ym, 10);
+  for (let ym = '202511'; ym <= '202610'; ym = ymShiftLC(ym, 1)) counts.set(ym, 15);
+  counts.set('202611', 50);
+  const v = volumeTrend(counts, '202610');
+  assert.equal(v.recent, 180);
+  assert.equal(v.prev, 120);
+  near(v.changePct, 50);
+  assert.deepEqual(v.yearly, [{ year: '2024', n: 20 }, { year: '2025', n: 130 }, { year: '2026', n: 150 }]);
+  const few = new Map([['202501', 3], ['202601', 9]]);
+  assert.equal(volumeTrend(few, '202610').changePct, null); // 앞 12개월 3건 < 5
+});
+
+test('monthlyCounts: 평형대·기간으로 거른다', () => {
+  const rows = [
+    { year: 2025, month: 1, area: 84 }, { year: 2025, month: 1, area: 59 }, { year: 2025, month: 2, area: 84.9 },
+    { year: 2024, month: 12, area: 84 }, { year: 2025, month: 3, area: NaN },
+  ];
+  const c = monthlyCounts(rows, { startYm: '202501', endYm: '202512', areaKey: 'mid' });
+  assert.deepEqual([...c.entries()], [['202501', 1], ['202502', 1]]);
+});
+
+test('scorePoints: 직선·자르기·뒤집힌 구간', () => {
+  near(scorePoints(2.5, -5, 10), 50);
+  near(scorePoints(15, -5, 10), 100);
+  near(scorePoints(-35, -35, 0), 0);
+  near(scorePoints(17.5, 30, 5), 50);
+  assert.equal(scorePoints(null, 0, 1), null);
+});
+
+test('investScore: 6개 항목 → 52.5점, 2개 빠지면 남은 가중치로 42.857점, 2개뿐이면 null', () => {
+  const full = investScore({ growth: 2.5, defense: -17.5, recovery: 100, stability: 30, liquidity: 0, jeonse: 50 });
+  // 30×50 + 20×50 + 15×100 + 10×0 + 10×50 + 15×50 = 5250 → ÷100
+  near(full.score, 52.5);
+  assert.equal(full.missing.length, 0);
+  const part = investScore({ growth: 2.5, defense: -17.5, stability: 30, liquidity: 0 });
+  near(part.score, 3000 / 70); // (1500+1000+0+500) ÷ 70
+  assert.equal(part.missing.length, 2);
+  near(part.parts.reduce((s, p) => s + p.share, 0), 100);
+  assert.equal(investScore({ growth: 1, jeonse: 50 }).score, null);
+});
+
+test('investMetrics: 하락기 자료 없으면 방어 칸을 MDD로 대신하고 회복은 뺀다', () => {
+  const s = mk('202501', '202506', 'month', { 202501: 100, 202502: 120, 202503: 90, 202504: 110, 202505: 130, 202506: 117 });
+  const m = investMetrics(s, { unit: 'month', jeonseRatio: 50 });
+  assert.equal(m.defenseFrom, 'mdd');
+  const def = m.score.parts.find((p) => p.key === 'defense');
+  near(def.value, -25);
+  assert.ok(m.score.missing.includes('회복(하락기 회복률)'));
+  assert.ok(m.score.missing.includes('성장(연평균 상승률)')); // 1년 미만
+});

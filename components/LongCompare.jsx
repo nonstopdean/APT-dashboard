@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts';
 import { PALETTE, LINE_COLORS, fmtPct } from '../lib/ui-helpers';
 import {
   LONG_PERIODS, AREA_BUCKETS, ymShiftLC, buildLongSeries, summarizeLongSeries, bucketLabel,
+  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS,
 } from '../lib/long-compare';
+import { lastCompleteYm } from '../lib/market-change';
+import { jeonseRatio } from '../lib/jeonse-ratio';
 
 // 비교분석 탭의 "장기 시세 비교". 위에서 고른 비교 대상(A/B/C)을 화면 조회 기간과 상관없이
 // 1~10년치 실거래로 다시 받아, 같은 평형대끼리 평균 평당가 추이를 겹쳐 본다(호갱노노·아실의 과거 시세 비교).
@@ -22,6 +25,9 @@ export default function LongCompare({ items, isRent }) {
   const [rowsByCode, setRowsByCode] = useState({}); // `${endpoint}|${code}|${months}` -> rows
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // v308: 전세가율용 최근 12개월 반대쪽 자료(매매 모드면 전월세, 전월세 모드면 매매). key -> rows
+  const [otherRows, setOtherRows] = useState({});
+  const otherInflight = useRef(new Set());
 
   const period = LONG_PERIODS.find((p) => p.key === periodKey) || LONG_PERIODS[1];
   const endYm = nowYm();
@@ -67,15 +73,64 @@ export default function LongCompare({ items, isRent }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codesKey, endpoint, period.months]);
 
+  // v308: 전세가율 = 최근 12개월 같은 평형대 전세 평당 보증금 평균 ÷ 매매 평당가 평균. 화면 기간이 몇 년이든 12개월만 따로 받는다.
+  // 지역은 구 전체, 단지는 ?apt=&dong=(lib/api-filter.js)으로 그 단지만 받아 가볍게.
+  const otherEndpoint = isRent ? '/api/trades' : '/api/rents';
+  const recentStart = ymShiftLC(endYm, -11);
+  const otherKeyOf = (it) => (it.kind === 'region' ? `${otherEndpoint}|${it.code}` : `${otherEndpoint}|${it.regionCode}|${it.dong}|${it.apt}`);
+  const otherWanted = active.filter((it) => !isSidoAggregate(codeOf(it)) && codeOf(it));
+  const otherWantedKey = otherWanted.map(otherKeyOf).join(',');
+  useEffect(() => {
+    if (loading) return undefined; // 장기 자료를 먼저 받고 나서
+    // 받는 중인 것은 다시 보내지 않는다(기간을 바꿔 loading이 바뀌어도 결과는 키별로 그대로 쓴다).
+    const missing = otherWanted.filter((it) => !otherRows[otherKeyOf(it)] && !otherInflight.current.has(otherKeyOf(it)));
+    if (!missing.length) return undefined;
+    missing.forEach((it) => otherInflight.current.add(otherKeyOf(it)));
+    Promise.all(missing.map((it) => {
+      const code = codeOf(it);
+      const q = it.kind === 'region' ? '' : `&apt=${encodeURIComponent(it.apt)}&dong=${encodeURIComponent(it.dong || '')}`;
+      return fetch(`${otherEndpoint}?codes=${code}&start=${recentStart}&end=${endYm}${q}`)
+        .then((res) => res.json())
+        .then((json) => [otherKeyOf(it), (json?.months || []).flatMap((ym) => json?.data?.[`${code}_${ym}`] || [])])
+        .catch(() => [otherKeyOf(it), []]);
+    })).then((results) => {
+      results.forEach(([k]) => otherInflight.current.delete(k));
+      setOtherRows((prev) => {
+        const next = { ...prev };
+        results.forEach(([k, rows]) => { next[k] = rows; });
+        return next;
+      });
+    });
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otherWantedKey, otherEndpoint, loading]);
+  const completeYm = String(lastCompleteYm());
+
   const seriesList = useMemo(() => active.map((it) => {
     const code = codeOf(it);
     if (isSidoAggregate(code)) return { label: it.label, unsupported: true, series: [], sum: summarizeLongSeries([]) };
     const all = rowsByCode[cacheKey(code)] || [];
     const rows = it.kind === 'region' ? all : all.filter((r) => r.apt === it.apt && r.dong === it.dong);
     const series = buildLongSeries(rows, { startYm, endYm, unit, areaKey, valueOf, minN: it.kind === 'region' ? 10 : 1 });
-    return { label: it.label, series, sum: summarizeLongSeries(series) };
+    // v308 투자 지표: 거래량(같은 평형대 달별 건수), 전세가율(최근 12개월 같은 평형대)
+    const loaded = !!rowsByCode[cacheKey(code)];
+    const counts = monthlyCounts(rows, { startYm, endYm, areaKey });
+    const area = AREA_BUCKETS.find((a) => a.key === areaKey) || AREA_BUCKETS[0];
+    const inArea = (r) => Number.isFinite(r.area) && area.test(r.area);
+    const recentYm = (r) => `${r.year}${String(r.month).padStart(2, '0')}` >= recentStart;
+    const other = otherRows[otherKeyOf(it)];
+    let jr = null;
+    if (other && loaded) {
+      const mine = rows.filter((r) => inArea(r) && recentYm(r));
+      const theirs = other.filter(inArea);
+      jr = isRent ? jeonseRatio(theirs, mine) : jeonseRatio(mine, theirs);
+    }
+    const metrics = loaded ? investMetrics(series, {
+      unit, counts, completeYm, jeonseRatio: jr?.ratio ?? null,
+    }) : null;
+    return { label: it.label, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [items, rowsByCode, startYm, endYm, unit, areaKey, isRent, endpoint, period.months]);
+  }), [items, rowsByCode, otherRows, startYm, endYm, unit, areaKey, isRent, endpoint, period.months, completeYm]);
 
   const chartData = useMemo(() => {
     const base = seriesList.find((s) => s.series.length)?.series || [];
@@ -159,6 +214,221 @@ export default function LongCompare({ items, isRent }) {
             ))}
           </tbody>
         </table>
+      </div>
+      <InvestMetrics
+        seriesList={seriesList} periodLabel={period.label} periodKey={periodKey} areaLabel={AREA_BUCKETS.find((a) => a.key === areaKey)?.label}
+        loading={loading} completeYm={completeYm} onPick10y={() => setPeriodKey('10y')}
+      />
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// v308: 장기 투자 지표 — 위 그래프와 같은 시계열(같은 평형대 평균 평당가)로 계산한 숫자와, 근거가 보이는 종합 점수.
+const ymLabel = (ym) => `${String(ym).slice(2, 4)}.${String(ym).slice(4, 6)}`;
+const signColor = (v) => (v > 0 ? PALETTE.up : v < 0 ? PALETTE.down : PALETTE.textPrimary);
+const scoreColor = (v) => (v == null ? PALETTE.textMuted : v >= 65 ? '#1D4ED8' : v >= 45 ? PALETTE.textPrimary : '#B23A2E');
+
+// 열마다 "좋은 쪽"(큰 값/작은 값) — 값이 있는 대상이 2개 이상일 때 가장 좋은 칸을 굵게.
+const METRIC_COLS = [
+  { key: 'score', label: '종합 점수', get: (m) => m?.score?.score, better: 'high', fmt: (v) => `${v.toFixed(0)}점` },
+  { key: 'cagr', label: '연평균 상승률', get: (m) => m?.cagr?.cagr, better: 'high', fmt: fmtPct, signed: true, tip: '처음→마지막 구간 사이를 해마다 같은 비율로 올랐다고 볼 때의 연 상승률(1년 미만이면 -)' },
+  { key: 'chg', label: '기간 등락률', get: (m) => m?.cagr?.changePct, better: 'high', fmt: fmtPct, signed: true },
+  { key: 'mdd', label: '최대 낙폭', get: (m) => m?.drawdown?.mdd, better: 'high', fmt: fmtPct, signed: true, tip: '기간 중 그때까지의 최고 구간 대비 가장 크게 떨어진 비율' },
+  { key: 'fromPeak', label: '고점 대비 현재', get: (m) => m?.drawdown?.fromPeakNow, better: 'high', fmt: fmtPct, signed: true },
+  { key: 'drop', label: '21~23 하락기 낙폭', get: (m) => (m?.downturn?.covered ? m.downturn.drop : null), better: 'high', fmt: fmtPct, signed: true, tip: '2021.01~2022.06 최고 구간 → 그 뒤 2023.12까지 최저 구간. 0에 가까울수록 잘 버텼다' },
+  { key: 'rec', label: '회복률', get: (m) => (m?.downturn?.covered ? m.downturn.recovery : null), better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '(지금 − 하락기 저점) ÷ (고점 − 저점). 100% 이상이면 전고점 회복' },
+  { key: 'vol', label: '변동성(연)', get: (m) => m?.volatility, better: 'low', fmt: (v) => `${v.toFixed(1)}%`, tip: '이웃한 구간 등락률의 표준편차를 1년 단위로 환산. 낮을수록 안정적' },
+  { key: 'volm', label: '거래량 변화', get: (m) => m?.volume?.changePct, better: 'high', fmt: fmtPct, signed: true },
+  { key: 'jr', label: '전세가율', get: (m) => m?.jeonseRatio, better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '최근 12개월 같은 평형대 전세 평당 보증금 평균 ÷ 매매 평당가 평균' },
+];
+
+function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading, completeYm, onPick10y }) {
+  const [openIdx, setOpenIdx] = useState(null);
+  const list = seriesList.filter((s) => !s.unsupported);
+  if (!list.length) return null;
+  const best = {};
+  METRIC_COLS.forEach((c) => {
+    const vals = list.map((s) => c.get(s.metrics)).filter((v) => Number.isFinite(v));
+    if (vals.length < 2 || vals.every((v) => v === vals[0])) return; // 모두 같으면 강조하지 않는다
+    best[c.key] = c.better === 'low' ? Math.min(...vals) : Math.max(...vals);
+  });
+  const anyDownturn = list.some((s) => s.metrics?.downturn?.covered);
+  const scored = list.map((s, i) => ({ s, i, v: s.metrics?.score?.score })).filter((x) => Number.isFinite(x.v)).sort((a, b) => b.v - a.v);
+  const leader = scored.length >= 2 ? scored[0] : null;
+  const leadsIn = leader ? METRIC_COLS.filter((c) => c.key !== 'score' && best[c.key] != null && c.get(leader.s.metrics) === best[c.key]).map((c) => c.label) : [];
+
+  // 연도별 거래량(같은 평형대) 막대
+  const years = [...new Set(list.flatMap((s) => (s.metrics?.volume?.yearly || []).map((y) => y.year)))].sort();
+  const volData = years.map((y) => {
+    const row = { y: `${y.slice(2)}년` };
+    list.forEach((s) => { row[s.label] = (s.metrics?.volume?.yearly || []).find((x) => x.year === y)?.n ?? 0; });
+    return row;
+  });
+  const colorOf = (s) => LINE_COLORS[seriesList.indexOf(s) % LINE_COLORS.length];
+  const th = { padding: '6px 5px', whiteSpace: 'nowrap', fontWeight: 700 };
+  const td = { padding: '6px 5px', whiteSpace: 'nowrap' };
+
+  return (
+    <div data-invest-metrics="1" style={{ marginTop: 18 }}>
+      <h3 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 4px', color: PALETTE.textPrimary }}>장기 투자 지표 · 종합 점수</h3>
+      <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '0 0 8px', lineHeight: 1.55 }}>
+        위 그래프와 같은 자료({areaLabel} · {periodLabel} · 구간 평균 평당가)로 계산했어요. 같은 단지라도 그 구간에 어떤 층·동이 팔렸는지에 따라 값이 흔들려서,
+        거래가 적은 단지는 낙폭·변동성이 크게 보일 수 있어요(5·10년 분기 보기가 더 안정적). 거래량은 신고가 끝난 {ymLabel(completeYm)}까지 최근 12개월 vs 그 앞 12개월이에요.
+      </p>
+      {!anyDownturn && (
+        <div style={{ fontSize: 12, background: PALETTE.panelAlt, border: `1px solid ${PALETTE.border}`, borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>
+          2021~23 하락기 방어력·회복률은 2021년 1월부터 자료가 있어야 계산돼요{periodKey !== '10y' ? ' — ' : '.'}
+          {periodKey !== '10y' && (
+            <button type="button" data-invest-10y="1" onClick={onPick10y} style={{ border: 'none', background: 'none', color: PALETTE.accent, fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 12 }}>
+              10년으로 보기
+            </button>
+          )}
+          {periodKey !== '10y' && ' (그전까지 방어 점수는 기간 최대 낙폭으로 대신해요)'}
+        </div>
+      )}
+      {leader && (
+        <div data-invest-leader="1" style={{ fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
+          종합 점수 1위는 <b style={{ color: colorOf(leader.s) }}>{leader.s.label}</b> {leader.v.toFixed(0)}점
+          {scored[1] && <> (2위 {scored[1].s.label} {scored[1].v.toFixed(0)}점)</>}
+          {leadsIn.length > 0 && <> · 앞선 항목: {leadsIn.join(', ')}</>}
+          <span style={{ color: PALETTE.textMuted }}> — 과거 실거래 기준이라 앞으로의 수익을 보장하지 않아요.</span>
+        </div>
+      )}
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr style={{ color: PALETTE.textMuted, textAlign: 'left' }}>
+              <th style={th}>대상</th>
+              {METRIC_COLS.map((c) => <th key={c.key} style={th} title={c.tip}>{c.label}{c.tip ? ' ⓘ' : ''}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((s, i) => {
+              const m = s.metrics;
+              return (
+                <tr key={s.label} data-invest-row={s.label} style={{ borderTop: `1px solid ${PALETTE.border}` }}>
+                  <td style={{ ...td, color: colorOf(s), fontWeight: 700 }}>{s.label}</td>
+                  {METRIC_COLS.map((c) => {
+                    const v = c.get(m);
+                    const has = Number.isFinite(v);
+                    const isBest = has && best[c.key] != null && v === best[c.key];
+                    let title;
+                    if (c.key === 'mdd' && m?.drawdown?.mdd < 0) title = `${bucketLabel(m.drawdown.peakBucket)} → ${bucketLabel(m.drawdown.troughBucket)}`;
+                    if (c.key === 'fromPeak' && m?.drawdown?.topBucket) title = `기간 최고 ${bucketLabel(m.drawdown.topBucket)}`;
+                    if (c.key === 'drop' && m?.downturn?.covered) title = m.downturn.troughBucket ? `고점 ${bucketLabel(m.downturn.peakBucket)} → 저점 ${bucketLabel(m.downturn.troughBucket)}` : `고점 ${bucketLabel(m.downturn.peakBucket)} 뒤로 더 낮은 구간이 없어요`;
+                    if (c.key === 'volm' && m?.volume) title = `최근 12개월 ${m.volume.recent}건 · 그 앞 12개월 ${m.volume.prev}건`;
+                    if (c.key === 'jr' && s.jr) title = `매매 ${s.jr.nSale}건 · 전세 ${s.jr.nJeonse}건`;
+                    if (c.key === 'cagr' && m?.cagr?.firstBucket) title = `${bucketLabel(m.cagr.firstBucket)} → ${bucketLabel(m.cagr.lastBucket)} (${m.cagr.years.toFixed(1)}년)`;
+                    let text = has ? c.fmt(v) : '-';
+                    if (!m) text = loading ? '…' : '-';
+                    if (c.key === 'jr' && !has && s.jrLoading) text = '…';
+                    if (c.key === 'rec' && m?.downturn?.covered && m.downturn.recovery == null) text = '하락 없음';
+                    if (c.key === 'volm' && m?.volume && !has) text = `${m.volume.recent}건`;
+                    if (c.key === 'score') {
+                      return (
+                        <td key={c.key} style={td}>
+                          <button
+                            type="button" data-invest-score={s.label} onClick={() => setOpenIdx(openIdx === i ? null : i)}
+                            style={{ border: `1px solid ${PALETTE.border}`, background: PALETTE.panel, borderRadius: 6, padding: '2px 7px', cursor: 'pointer', fontSize: 12, fontWeight: 800, color: scoreColor(v) }}
+                            title="눌러서 점수 근거 보기"
+                          >
+                            {has ? c.fmt(v) : (m ? '근거 부족' : text)} ▾
+                          </button>
+                        </td>
+                      );
+                    }
+                    return (
+                      <td key={c.key} title={title} style={{ ...td, color: has && c.signed ? signColor(v) : PALETTE.textPrimary, fontWeight: isBest ? 800 : 400, textDecoration: isBest ? 'underline' : 'none', textUnderlineOffset: 3 }}>
+                        {text}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 비교 대상 중 가장 좋은 값. 칸에 마우스를 올리면 시점·건수가 보여요.</div>
+
+      {openIdx != null && list[openIdx] && <ScoreBreakdown s={list[openIdx]} color={colorOf(list[openIdx])} />}
+
+      {volData.length > 1 && (
+        <>
+          <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '14px 0 6px', color: PALETTE.textPrimary }}>연도별 거래량 ({areaLabel})</h4>
+          <div style={{ width: '100%', height: 180 }}>
+            <ResponsiveContainer>
+              <BarChart data={volData} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={PALETTE.border} vertical={false} />
+                <XAxis dataKey="y" stroke={PALETTE.textMuted} fontSize={11} tickLine={false} />
+                <YAxis stroke={PALETTE.textMuted} fontSize={11} tickLine={false} width={44} />
+                <Tooltip contentStyle={{ background: PALETTE.panelAlt, border: `1px solid ${PALETTE.border}`, fontSize: 12 }} formatter={(v, n) => [`${Number(v).toLocaleString()}건`, n]} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                {list.map((s) => <Bar key={s.label} dataKey={s.label} fill={colorOf(s)} radius={[3, 3, 0, 0]} />)}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>올해는 아직 진행 중이고 최근 한 달은 신고가 덜 끝나 적게 보여요.</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// 점수 근거: 항목마다 값 → 점수(0~100) × 비중 = 기여. 기준 구간도 함께 보여 준다.
+function ScoreBreakdown({ s, color }) {
+  const sc = s.metrics?.score;
+  if (!sc) return null;
+  const m = s.metrics;
+  const noteOf = (k) => {
+    if (k === 'defense') return m.defenseFrom === 'mdd' ? '하락기 자료가 없어 기간 최대 낙폭으로 대신' : '2021~23 하락기 낙폭';
+    if (k === 'recovery' && m.downturn?.covered && m.downturn.recovery == null) return '하락기에 떨어지지 않아 100점';
+    return '';
+  };
+  return (
+    <div data-invest-breakdown={s.label} style={{ marginTop: 10, border: `1px solid ${PALETTE.border}`, borderRadius: 10, padding: '10px 12px', background: PALETTE.panelAlt }}>
+      <div style={{ fontSize: 12.5, fontWeight: 800, marginBottom: 6 }}>
+        <span style={{ color }}>{s.label}</span> 종합 점수 {sc.score != null ? `${sc.score.toFixed(1)}점` : '— 근거 부족'}
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+          <thead>
+            <tr style={{ color: PALETTE.textMuted, textAlign: 'left' }}>
+              <th style={{ padding: '4px' }}>항목</th><th style={{ padding: '4px' }}>값</th><th style={{ padding: '4px' }}>기준(0점 → 100점)</th>
+              <th style={{ padding: '4px' }}>점수</th><th style={{ padding: '4px' }}>비중</th><th style={{ padding: '4px' }}>기여</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SCORE_RULES.map((r) => {
+              const p = sc.parts.find((x) => x.key === r.key);
+              return (
+                <tr key={r.key} style={{ borderTop: `1px solid ${PALETTE.border}`, color: p ? PALETTE.textPrimary : PALETTE.textMuted }}>
+                  <td style={{ padding: '4px' }}>{r.label}{noteOf(r.key) && <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{noteOf(r.key)}</div>}</td>
+                  <td style={{ padding: '4px' }}>{p ? `${p.value > 0 && r.key !== 'jeonse' && r.key !== 'recovery' && r.key !== 'stability' ? '+' : ''}${p.value.toFixed(1)}%` : '자료 없음'}</td>
+                  <td style={{ padding: '4px', whiteSpace: 'nowrap' }}>{r.lo}% → {r.hi}%</td>
+                  <td style={{ padding: '4px', minWidth: 90 }}>
+                    {p ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <div style={{ width: 50, height: 6, background: PALETTE.border, borderRadius: 3 }}>
+                          <div style={{ width: `${p.points}%`, height: 6, background: color, borderRadius: 3 }} />
+                        </div>
+                        {p.points.toFixed(0)}
+                      </div>
+                    ) : '-'}
+                  </td>
+                  <td style={{ padding: '4px' }}>{p ? `${p.share.toFixed(0)}%` : `(${r.weight}%)`}</td>
+                  <td style={{ padding: '4px', fontWeight: 700 }}>{p ? p.contrib.toFixed(1) : '-'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 6, lineHeight: 1.5 }}>
+        점수 = Σ(항목 점수 × 비중). 기준 구간은 비교 대상끼리의 순위가 아니라 고정값이라 하나만 봐도 같은 점수예요. 자료가 없는 항목은 빼고 남은 비중으로 다시 나눠요
+        {sc.missing.length > 0 && ` (빠진 항목: ${sc.missing.join(', ')})`}. 항목이 {MIN_SCORE_PARTS}개 미만이면 점수를 내지 않아요.
+        전세가율은 높을수록 실수요 받침이 크고 갭이 작다는 뜻으로 가점이지만, 80%를 넘으면 깡통전세 위험도 함께 커져요.
       </div>
     </div>
   );

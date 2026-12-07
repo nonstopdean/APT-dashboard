@@ -27,6 +27,16 @@ export default function CompareTab({
   starredApts = [], compareSeed = 0,
 }) {
   // 비교함 단지의 전세가율(v189): 단지가 속한 구마다 최근 6개월 매매·전월세를 받아(서버가 저장해 둔다) 단지별로 계산한다.
+  // v308: 비교함 장기 비교에 단지가 속한 구 평균도 함께 넣을지(단지가 지역보다 더 올랐는지 = 초과 성과를 바로 보게).
+  // 첫 렌더는 서버와 같게 true로 두고, 마운트 뒤에 저장값을 읽는다(하이드레이션 안전). 저장은 사용자가 바꿀 때만.
+  const [withRegions, setWithRegionsState] = useState(true);
+  useEffect(() => {
+    try { if (window.localStorage.getItem('apt-dashboard-compare-with-regions') === '0') setWithRegionsState(false); } catch (e) { /* 무시 */ }
+  }, []);
+  const setWithRegions = (v) => {
+    setWithRegionsState(v);
+    try { window.localStorage.setItem('apt-dashboard-compare-with-regions', v ? '1' : '0'); } catch (e) { /* 저장 못 해도 괜찮다 */ }
+  };
   const pinnedKey = pinnedComplexes.map((p) => `${p.regionCode}|${p.dong}|${p.apt}`).join(',');
   const [ratioByKey, setRatioByKey] = useState({});
   useEffect(() => {
@@ -199,11 +209,22 @@ export default function CompareTab({
               </tbody>
             </table>
           </div>
-          {/* 담은 단지들의 1~10년 평당가 추이(v189) — 아래 A/B/C를 다시 고르지 않아도 바로 비교된다. */}
+          {/* 담은 단지들의 1~10년 평당가 추이(v189) — 아래 A/B/C를 다시 고르지 않아도 바로 비교된다.
+              v308: 장기 투자 지표·종합 점수가 함께 나오고, 소속 구 평균을 기준선으로 넣을 수 있다. */}
           <div style={{ marginTop: 16 }}>
+            <label data-compare-with-regions="1" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', marginBottom: 8 }}>
+              <input type="checkbox" checked={withRegions} onChange={(e) => setWithRegions(e.target.checked)} />
+              단지가 속한 구 평균도 함께 보기(지역보다 더 올랐는지 비교)
+            </label>
             <LongCompare
               isRent={isRent}
-              items={pinnedComplexes.map((p) => ({ kind: 'apt', apt: p.apt, dong: p.dong, regionCode: p.regionCode, label: p.apt }))}
+              items={[
+                ...pinnedComplexes.map((p) => ({ kind: 'apt', apt: p.apt, dong: p.dong, regionCode: p.regionCode, label: p.apt })),
+                ...(withRegions
+                  ? [...new Set(pinnedComplexes.map((p) => p.regionCode).filter((c) => c && !/000$/.test(String(c))))]
+                    .map((code) => ({ kind: 'region', code, label: `${labelFor(code)} 평균` }))
+                  : []),
+              ]}
             />
           </div>
         </div>
@@ -212,6 +233,8 @@ export default function CompareTab({
         <h2 style={styles.sectionTitle}>비교분석</h2>
         <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '-6px 0 14px' }}>
           지역이나 단지를 최대 3개까지 골라서 {isRent ? '전세보증금' : '매매가'} 평당가 추이를 나란히 비교해요.
+          장기 시세 비교 아래의 "장기 투자 지표"에서 연평균 상승률·최대 낙폭·2021~23 하락기 방어력·회복률·변동성·거래량·전세가율과
+          근거가 보이는 종합 점수를 함께 볼 수 있어요(점수를 누르면 항목별 계산).
         </p>
 
         <div style={{ marginBottom: 16 }}>
