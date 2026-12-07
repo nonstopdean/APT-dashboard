@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import { X } from 'lucide-react';
 import LongCompare from './LongCompare';
+import MarketCompare from './MarketCompare';
 import { jeonseRatio } from '../lib/jeonse-ratio';
 import { pyeongMedians } from '../lib/peer-compare';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
@@ -20,6 +21,10 @@ export default function CompareTab({
   compareOptions, compareAResult, compareBResult, compareCResult,
   compareChartData, compareBarData, compareResultsList,
   styles,
+  // v307: 시장분석 탭에 있던 단지 비교·지역 비교를 이 탭으로 옮겼다.
+  compareSection = 'basket', setCompareSection = null,
+  selected = [], removeRegion = null, advancedAnalytics = null, analyticsPeriod = '6',
+  starredApts = [], compareSeed = 0,
 }) {
   // 비교함 단지의 전세가율(v189): 단지가 속한 구마다 최근 6개월 매매·전월세를 받아(서버가 저장해 둔다) 단지별로 계산한다.
   const pinnedKey = pinnedComplexes.map((p) => `${p.regionCode}|${p.dong}|${p.apt}`).join(',');
@@ -60,8 +65,75 @@ export default function CompareTab({
     min34.count[f] = vals.length;
   });
 
+  const regionPicker = (
+    <select
+      value={comparePickerValue}
+      onChange={(e) => addRegionAndFetch(e.target.value)}
+      style={{ ...styles.select, fontSize: 13 }}
+    >
+      <option value="">시/도 - 시/군/구 선택</option>
+      {REGION_GROUPS.map((g) => {
+        const agg = SIDO_AGGREGATES.find((a) => a.sido === g.sido);
+        return (
+          <optgroup key={g.sido} label={g.sido}>
+            {agg && <option key={agg.code} value={agg.code}>{agg.name}</option>}
+            {g.items.map((it) => (
+              <option key={it.code} value={it.code}>{it.name}</option>
+            ))}
+          </optgroup>
+        );
+      })}
+    </select>
+  );
+  const section = ['basket', 'complexes', 'regions'].includes(compareSection) ? compareSection : 'basket';
+
   return (
     <div style={{ padding: '20px 20px 0' }}>
+      {/* v307: 비교분석 안의 보기 전환 */}
+      <div data-compare-sections="1" className="no-print" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+        {[['basket', '📌 비교함·장기 추이'], ['complexes', '🏢 단지 비교'], ['regions', '🗺️ 지역 비교']].map(([k, l]) => (
+          <button
+            key={k} type="button" data-compare-section={k}
+            onClick={() => setCompareSection && setCompareSection(k)}
+            style={{
+              padding: '7px 13px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+              border: `1px solid ${section === k ? PALETTE.accent : PALETTE.border}`,
+              background: section === k ? PALETTE.accent : PALETTE.panel, color: section === k ? '#fff' : PALETTE.textPrimary,
+            }}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {section !== 'basket' && advancedAnalytics && (
+        <>
+          <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
+            <label style={styles.label}>비교할 지역 추가</label>
+            <div style={{ maxWidth: 320 }}>{regionPicker}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              {selected.map((code) => (
+                <span key={code} style={styles.chip}>
+                  {labelFor(code)}
+                  {removeRegion && <X size={11} style={{ cursor: 'pointer' }} onClick={() => removeRegion(code)} />}
+                </span>
+              ))}
+              {selected.length === 0 && (
+                <span style={{ fontSize: 12, color: PALETTE.textMuted }}>선택된 지역이 없어요. 위에서 지역을 추가해보세요.</span>
+              )}
+            </div>
+            {status === 'loading' && <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>}
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <MarketCompare
+              view={section} rows={advancedAnalytics.rows} tx={advancedAnalytics.tx} isRent={isRent}
+              selected={selected} pinnedComplexes={pinnedComplexes} setSelectedApt={setSelectedApt} styles={styles}
+              starredApts={starredApts} compareSeed={compareSeed}
+              periodStart={advancedAnalytics.cutoff} periodMonths={parseInt(analyticsPeriod, 10) || 6}
+            />
+          </div>
+        </>
+      )}
+      {section === 'basket' && (<>
       {pinnedComplexes.length > 0 && (
         <div style={{ ...styles.card, marginBottom: 16 }} className="ui-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
@@ -299,6 +371,7 @@ export default function CompareTab({
           </>
         )}
       </div>
+      </>)}
     </div>
   );
 }
