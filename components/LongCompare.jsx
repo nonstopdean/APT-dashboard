@@ -5,7 +5,7 @@ import {
 import { PALETTE, LINE_COLORS, fmtPct } from '../lib/ui-helpers';
 import {
   LONG_PERIODS, AREA_BUCKETS, ymShiftLC, buildLongSeries, summarizeLongSeries, bucketLabel,
-  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS,
+  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver,
 } from '../lib/long-compare';
 import { lastCompleteYm } from '../lib/market-change';
 import { jeonseRatio } from '../lib/jeonse-ratio';
@@ -128,9 +128,16 @@ export default function LongCompare({ items, isRent }) {
     const metrics = loaded ? investMetrics(series, {
       unit, counts, completeYm, jeonseRatio: jr?.ratio ?? null,
     }) : null;
-    return { label: it.label, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other };
+    return { label: it.label, kind: it.kind, code, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [items, rowsByCode, otherRows, startYm, endYm, unit, areaKey, isRent, endpoint, period.months, completeYm]);
+  // v310: 단지는 같은 목록에 소속 구 평균이 있으면 그 구 대비 초과 상승률(연, %p)을 붙인다(lib excessOver, 겹친 구간만).
+  const metricList = useMemo(() => seriesList.map((s) => {
+    if (s.kind === 'region' || !s.metrics) return s;
+    const bench = seriesList.find((x) => x.kind === 'region' && x.code === s.code && !x.unsupported);
+    if (!bench) return s;
+    return { ...s, benchLabel: bench.label, metrics: { ...s.metrics, excess: excessOver(s.series, bench.series) } };
+  }), [seriesList]);
 
   const chartData = useMemo(() => {
     const base = seriesList.find((s) => s.series.length)?.series || [];
@@ -216,7 +223,7 @@ export default function LongCompare({ items, isRent }) {
         </table>
       </div>
       <InvestMetrics
-        seriesList={seriesList} periodLabel={period.label} periodKey={periodKey} areaLabel={AREA_BUCKETS.find((a) => a.key === areaKey)?.label}
+        seriesList={metricList} periodLabel={period.label} periodKey={periodKey} areaLabel={AREA_BUCKETS.find((a) => a.key === areaKey)?.label}
         loading={loading} completeYm={completeYm} onPick10y={() => setPeriodKey('10y')}
       />
     </div>
@@ -233,6 +240,7 @@ const scoreColor = (v) => (v == null ? PALETTE.textMuted : v >= 65 ? '#1D4ED8' :
 const METRIC_COLS = [
   { key: 'score', label: '종합 점수', get: (m) => m?.score?.score, better: 'high', fmt: (v) => `${v.toFixed(0)}점` },
   { key: 'cagr', label: '연평균 상승률', get: (m) => m?.cagr?.cagr, better: 'high', fmt: fmtPct, signed: true, tip: '처음→마지막 구간 사이를 해마다 같은 비율로 올랐다고 볼 때의 연 상승률(1년 미만이면 -)' },
+  { key: 'excess', label: '구 평균 대비(연)', get: (m) => m?.excess?.excess, better: 'high', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%p`, signed: true, optional: true, tip: '단지 연평균 상승률 − 소속 구 평균 연평균 상승률. 둘 다 값이 있는 같은 구간만 비교(1년 이상)' },
   { key: 'chg', label: '기간 등락률', get: (m) => m?.cagr?.changePct, better: 'high', fmt: fmtPct, signed: true },
   { key: 'mdd', label: '최대 낙폭', get: (m) => m?.drawdown?.mdd, better: 'high', fmt: fmtPct, signed: true, tip: '기간 중 그때까지의 최고 구간 대비 가장 크게 떨어진 비율' },
   { key: 'fromPeak', label: '고점 대비 현재', get: (m) => m?.drawdown?.fromPeakNow, better: 'high', fmt: fmtPct, signed: true },
@@ -247,6 +255,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
   const [openIdx, setOpenIdx] = useState(null);
   const list = seriesList.filter((s) => !s.unsupported);
   if (!list.length) return null;
+  const cols = METRIC_COLS.filter((c) => !c.optional || list.some((s) => Number.isFinite(c.get(s.metrics))));
   const best = {};
   METRIC_COLS.forEach((c) => {
     const vals = list.map((s) => c.get(s.metrics)).filter((v) => Number.isFinite(v));
@@ -300,7 +309,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
           <thead>
             <tr style={{ color: PALETTE.textMuted, textAlign: 'left' }}>
               <th style={th}>대상</th>
-              {METRIC_COLS.map((c) => <th key={c.key} style={th} title={c.tip}>{c.label}{c.tip ? ' ⓘ' : ''}</th>)}
+              {cols.map((c) => <th key={c.key} style={th} title={c.tip}>{c.label}{c.tip ? ' ⓘ' : ''}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -309,7 +318,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
               return (
                 <tr key={s.label} data-invest-row={s.label} style={{ borderTop: `1px solid ${PALETTE.border}` }}>
                   <td style={{ ...td, color: colorOf(s), fontWeight: 700 }}>{s.label}</td>
-                  {METRIC_COLS.map((c) => {
+                  {cols.map((c) => {
                     const v = c.get(m);
                     const has = Number.isFinite(v);
                     const isBest = has && best[c.key] != null && v === best[c.key];
@@ -319,12 +328,14 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
                     if (c.key === 'drop' && m?.downturn?.covered) title = m.downturn.troughBucket ? `고점 ${bucketLabel(m.downturn.peakBucket)} → 저점 ${bucketLabel(m.downturn.troughBucket)}` : `고점 ${bucketLabel(m.downturn.peakBucket)} 뒤로 더 낮은 구간이 없어요`;
                     if (c.key === 'volm' && m?.volume) title = `최근 12개월 ${m.volume.recent}건 · 그 앞 12개월 ${m.volume.prev}건`;
                     if (c.key === 'jr' && s.jr) title = `매매 ${s.jr.nSale}건 · 전세 ${s.jr.nJeonse}건`;
+                    if (c.key === 'excess' && m?.excess) title = `${s.benchLabel} 대비 · ${bucketLabel(m.excess.fromBucket)} → ${bucketLabel(m.excess.toBucket)} · 단지 ${fmtPct(m.excess.mine)} / 구 ${fmtPct(m.excess.base)} (연)`;
                     if (c.key === 'cagr' && m?.cagr?.firstBucket) title = `${bucketLabel(m.cagr.firstBucket)} → ${bucketLabel(m.cagr.lastBucket)} (${m.cagr.years.toFixed(1)}년)`;
                     let text = has ? c.fmt(v) : '-';
                     if (!m) text = loading ? '…' : '-';
                     if (c.key === 'jr' && !has && s.jrLoading) text = '…';
                     if (c.key === 'rec' && m?.downturn?.covered && m.downturn.recovery == null) text = '하락 없음';
                     if (c.key === 'volm' && m?.volume && !has) text = `${m.volume.recent}건`;
+                    if (c.key === 'excess' && !has && s.kind === 'region' && m) text = '기준';
                     if (c.key === 'score') {
                       return (
                         <td key={c.key} style={td}>

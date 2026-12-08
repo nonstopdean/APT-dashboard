@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
-  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES,
+  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver,
 } from '../lib/long-compare.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -139,4 +139,25 @@ test('investMetrics(v309): 하락기에 안 떨어졌으면 회복은 빼고 방
 
 test('가중치 합계는 100', () => {
   assert.equal(SCORE_RULES.reduce((a, r) => a + r.weight, 0), 100);
+});
+
+test('excessOver(v310): 겹친 구간 2016Q1→2026Q1만 비교 → 7.1773% − 4.1380% = +3.0393%p', () => {
+  const a = mk('201501', '202603', 'quarter', { '2016Q1': 100, '2020Q1': 130, '2026Q1': 200 });
+  const g = mk('201501', '202603', 'quarter', { '2015Q1': 80, '2016Q1': 100, '2026Q1': 150 });
+  const e = excessOver(a, g);
+  assert.equal(e.fromBucket, '2016Q1');
+  assert.equal(e.toBucket, '2026Q1');
+  near(e.years, 10);
+  near(e.mine, 7.17734625, 1e-6);
+  near(e.base, 4.13797439, 1e-6);
+  near(e.excess, 3.03937186, 1e-6);
+});
+
+test('excessOver: 겹친 기간이 1년 미만이거나 겹친 점이 1개면 null', () => {
+  const a = mk('202501', '202512', 'month', { 202501: 100, 202506: 110 });
+  const g = mk('202501', '202512', 'month', { 202501: 90, 202506: 95 });
+  assert.equal(excessOver(a, g), null);
+  const b = mk('202001', '202512', 'month', { 202001: 100, 202512: 120 });
+  const c = mk('202001', '202512', 'month', { 202001: 100, 202412: 110 });
+  assert.equal(excessOver(b, c), null);
 });
