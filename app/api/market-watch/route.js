@@ -75,7 +75,19 @@ async function weekly(key, now) {
   let allRows = null;
   if (!found) {
     try {
-      allRows = await fetchRoneRows({ key, statblId: table.id, cycle: 'WK', start: wkStart, end: wkEnd, size: 1000 });
+      // v312: 전 지역 × 20주가 1000줄을 넘어 최근 주가 잘렸다(v311 배포본: 2026.08 주) → 다음 쪽까지(최대 10쪽)
+      allRows = [];
+      for (let page = 1; page <= 10; page += 1) {
+        let part;
+        try {
+          part = await fetchRoneRows({ key, statblId: table.id, cycle: 'WK', start: wkStart, end: wkEnd, size: 1000, page });
+        } catch (e) {
+          if (page === 1) throw e;
+          break;
+        }
+        allRows.push(...part);
+        if (part.length < 1000) break;
+      }
       diag.push({ v: 5, rows: allRows.length });
       if (allRows.length) found = { i: 1, byName: true };
     } catch (e) {
