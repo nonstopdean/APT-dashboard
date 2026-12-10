@@ -32,16 +32,25 @@ function weeklyListOf(rows) {
 async function weekly(key, now) {
   const diag = [];
   let table = null;
+  // v310: 표를 못 찾았을 때 원인을 보려고 이름 후보만 남긴다(공개 통계표 이름·번호·주기 — 키나 원문은 없음)
+  const seen = { pages: 0, rows: 0, total: null, weeklyNames: [] };
   try {
     for (let page = 1; page <= 3 && !table; page += 1) {
       const { rows, total } = await fetchRoneTables({ key, page });
+      seen.pages = page; seen.rows += rows.length; seen.total = total || null;
+      rows.forEach((t) => {
+        const nm = String(t?.STATBL_NM || '');
+        if (seen.weeklyNames.length < 25 && (String(t?.DTACYCLE_CD || '') === 'WK' || /\(주\)|주간/.test(nm)) && /아파트|매매/.test(nm)) {
+          seen.weeklyNames.push(`${String(t.STATBL_ID).slice(0, 20)} ${nm.slice(0, 40)} ${String(t?.DTACYCLE_CD || '').slice(0, 4)}`);
+        }
+      });
       table = pickWeeklyTable(rows);
       if (!rows.length || (total && page * 1000 >= total)) break;
     }
   } catch (e) {
-    return { ok: false, step: 'tables', reason: errCode(e) };
+    return { ok: false, step: 'tables', reason: errCode(e), seen };
   }
-  if (!table) return { ok: false, step: 'tables', reason: 'NOT_FOUND' };
+  if (!table) return { ok: false, step: 'tables', reason: 'NOT_FOUND', seen };
 
   const wkStart = isoWeekId(daysAgo(now, 7 * 20));
   const wkEnd = isoWeekId(now);
@@ -102,7 +111,19 @@ async function weekly(key, now) {
 async function monthly(key, now) {
   try {
     const startYm = ymOf(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 7, 1)));
-    const rows = await fetchRoneAllRegions({ key, statblId: MONTHLY_STATBL, itmId: MONTHLY_ITM, startYm, endYm: ymOf(now) });
+    // v310: 전 지역(약 200곳) × 8개월이 한 쪽(1000줄)을 넘어 최근 달이 잘렸다(v309 배포본: 수정구 2026.09, 나머지 08) → 다음 쪽까지
+    const rows = [];
+    for (let page = 1; page <= 4; page += 1) {
+      let part;
+      try {
+        part = await fetchRoneAllRegions({ key, statblId: MONTHLY_STATBL, itmId: MONTHLY_ITM, startYm, endYm: ymOf(now), page });
+      } catch (e) {
+        if (page === 1) throw e;
+        break; // 다음 쪽이 없으면(자료 없음 응답) 여기까지
+      }
+      rows.push(...part);
+      if (part.length < 1000) break;
+    }
     const items = WATCH_REGIONS.map((r) => {
       const ch = monthlyChanges(rows.filter((x) => x.clsId === r.cls).map((x) => ({ ym: x.ym, value: x.value })));
       if (!ch) return { code: r.code, name: r.name, value: null };

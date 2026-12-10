@@ -44,5 +44,8 @@ export async function GET(request) {
   let bflastrun = null;
   let backfill = null;
   try { [bflastrun, backfill] = await Promise.all([kvGet('daily:bflastrun'), kvGet('daily:backfill')]); } catch (e) { /* 없어도 리포트는 준다 */ }
-  return Response.json({ index, report, stats, lastrun, bflastrun: bflastrun || null, backfill: backfill || null }, { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } });
+  // v310: 같은 날 전월세 집계(daily-rent-snapshot이 저장, 없으면 null)
+  let rent = null;
+  try { rent = date ? (await kvGet(`daily:rent:${date}`)) || null : null; } catch (e) { rent = null; }
+  return Response.json({ index, report, rent, stats, lastrun, bflastrun: bflastrun || null, backfill: backfill || null }, { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } });
 }

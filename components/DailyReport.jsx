@@ -8,6 +8,7 @@ import {
   PALETTE, fmtPct, fmtWon, fmtManwon, labelFor,
 } from '../lib/ui-helpers';
 import { supplyPyeong } from '../lib/pyeong';
+import { dailyInsights, rentScope } from '../lib/daily-insights';
 
 // v250: 시장분석 "일일 신고" — 매일 아침 크론(app/api/daily-snapshot)이 저장한 수도권 리포트를 보여준다(블로그식).
 // 지역 선택과 상관없이 수도권(서울·인천·경기) 전체. 새로 공개된 거래 = 그날 신고분.
@@ -69,7 +70,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
     setData((d) => ({ ...d, loading: true }));
     fetch(`/api/daily-report${date ? `?date=${date}` : ''}`)
       .then((r) => r.json())
-      .then((j) => { if (!cancelled) setData({ loading: false, index: j.index || [], report: j.report || null, stats: Array.isArray(j.stats) ? j.stats : [], backfillNow: j.backfill || null, error: j.error || '' }); })
+      .then((j) => { if (!cancelled) setData({ loading: false, index: j.index || [], report: j.report || null, rent: j.rent || null, stats: Array.isArray(j.stats) ? j.stats : [], backfillNow: j.backfill || null, error: j.error || '' }); })
       .catch(() => { if (!cancelled) setData({ loading: false, index: [], report: null, stats: [], error: '불러오지 못했어요.' }); });
     return () => { cancelled = true; };
   }, [date]);
@@ -88,6 +89,12 @@ export default function DailyReport({ setSelectedApt, styles }) {
   const fHighCount = regionF ? (r?.byRegion || []).find((g) => g.code === regionF)?.h || 0
     : (sidoF ? fRegions.reduce((s, g) => s + (g.h || 0), 0) : (r?.highCount || 0));
   const tops = fTrades.slice(0, 20);
+  // v310: 오늘 숫자 읽기 — 지역 필터를 따른다(권역 비율은 필터와 무관하게 수도권 전체 표에서)
+  const ins = r && r.total > 0 ? dailyInsights({
+    trades: fTrades, highs: fHighs, byRegion: r.byRegion || [], total: fTotal, highCount: fHighCount,
+    year: Number(String(r.date).slice(0, 4)), rent: rentScope(data.rent, sidoF, regionF),
+  }) : null;
+  const rentReady = data.rent && (data.rent.total > 0 || !(data.rent.baseline || []).length);
   const topHigh = r ? [...(r.byRegion || [])].filter((g) => g.h > 0).sort((a, b) => b.h - a.h)[0] : null;
   // v257: 날짜별 추이(최근 30일, 오래된 날부터)
   // v271: 국토부 장애로 전부 실패한 날(신고 0·실패 있음)은 추이에서 뺀다(0으로 보이면 거래가 없던 날로 오해)
@@ -155,6 +162,50 @@ export default function DailyReport({ setSelectedApt, styles }) {
         )}
         {data.error && <p style={{ fontSize: 11.5, color: '#B23A2E', margin: '8px 0 0' }}>{data.error}</p>}
       </div>
+
+      {ins && (
+        <div style={styles.card} className="ui-card" data-daily-insights="1">
+          <h2 style={styles.sectionTitle}>🔎 오늘 숫자 읽기{filtered && <span style={{ fontSize: 12, fontWeight: 600, color: PALETTE.textMuted }}> · {regionF ? labelFor(regionF) : sidoF}</span>}</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginBottom: 10 }}>
+            {[
+              ['매매 신고', `${ins.total.toLocaleString()}건`, ins.highRatio != null ? `신고가 ${ins.highCount}건 (${ins.highRatio}%)` : ''],
+              ['매매 중간값', ins.medianSale != null ? fmtWon(ins.medianSale) : '-', ins.medianSalePartial ? '가격 상위 1,500건 기준' : '그날 신고분'],
+              ['전월세 신고', ins.rent ? `${ins.rent.n.toLocaleString()}건` : '-', ins.rent ? `전세 ${ins.rent.jeonse.toLocaleString()} · 월세 ${ins.rent.wolse.toLocaleString()}` : (data.rent ? '기준만 잡은 날' : '집계 없음')],
+              ['전세 중간값', ins.rent?.medianJeonse != null ? fmtWon(ins.rent.medianJeonse) : '-', ins.rent?.ratio != null ? `매매 중간값의 ${ins.rent.ratio}%` : ''],
+            ].map(([k, v, sub]) => (
+              <div key={k} style={{ background: PALETTE.accentSoft, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
+                <div style={{ fontSize: 11, color: PALETTE.textMuted }}>{k}</div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: PALETTE.accentDark }}>{v}</div>
+                {sub && <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>{sub}</div>}
+              </div>
+            ))}
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.8 }}>
+            {!filtered && (
+              <li data-insight="sido">권역별 신고가 비율: {['서울', '인천', '경기'].map((s) => `${s} ${ins.sido[s].h}/${ins.sido[s].n}건${ins.sido[s].ratio != null ? ` (${ins.sido[s].ratio}%)` : ''}`).join(' · ')}</li>
+            )}
+            {ins.high.n > 0 && (
+              <li data-insight="gain">신고가 상승폭 중간값 <b>{ins.high.medianGain}%</b> — 이전 최고가를 1% 이하로 넘은 게 <b>{ins.high.within1}건</b>(사실상 보합), 10% 이상 넘은 게 {ins.high.over10}건.
+                {ins.high.biggest && <> 가장 크게 넘은 건 {labelFor(ins.high.biggest.c)} {ins.high.biggest.a} {Math.round(ins.high.biggest.ar)}㎡ {fmtWon(ins.high.biggest.pm)} → {fmtWon(ins.high.biggest.p)} (+{ins.high.biggest.gain}%).</>}
+              </li>
+            )}
+            {ins.high.n > 0 && (
+              <li data-insight="old">이전 최고가가 1년 넘게 깨지지 않던 신고가 <b>{ins.high.oldRecord1y}건</b>, 3년 넘은 기록 경신 {ins.high.oldRecord3y}건 <span style={{ color: PALETTE.textMuted }}>(최고가 기록은 최근 약 3년 치라 오래된 기록 경신은 적게 잡혀요)</span></li>
+            )}
+            {ins.high.n > 0 && (
+              <li data-insight="area">신고가 면적: 전용 60㎡ 이하 {ins.high.area.small}건 · 60~85㎡ {ins.high.area.mid}건 · 85㎡ 초과 {ins.high.area.large}건
+                {ins.high.age.known > 0 && <> / 연식: 준공 10년 이내 {ins.high.age.newer}건 · 30년 넘은 단지 {ins.high.age.older}건</>}
+              </li>
+            )}
+          </ul>
+          <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 }}>
+            중간값은 그날 새로 공개된 신고끼리 비교한 값이라 지역·평형 구성에 따라 크게 움직여요(하루 숫자로 시세가 올랐다·내렸다고 보지 마세요). 전세 중간값 비율은 서로 다른 집끼리의 비교라 전세가율이 아니에요.
+            {ins.highsPartial && ' 신고가가 300건을 넘어 위 신고가 숫자는 가격 상위 300건 기준이에요.'}
+            {!rentReady && data.rent && ' 전월세는 이날 기준만 잡아서 다음 날부터 나와요.'}
+            {!data.rent && ' 전월세 집계는 v310부터 매일 아침 8시 20분에 쌓여요.'}
+          </p>
+        </div>
+      )}
 
       {series.length >= 2 && (
         <div style={styles.card} className="ui-card" data-daily-trend="1">
