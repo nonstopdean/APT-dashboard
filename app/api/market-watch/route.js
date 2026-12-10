@@ -29,7 +29,7 @@ function weeklyListOf(rows) {
     .map((r) => ({ t: r.WRTTIME_IDTFR_ID, value: Number(r.DTA_VAL), desc: r.WRTTIME_DESC }));
 }
 
-async function weekly(key, now) {
+async function weekly(key, now, opts = {}) {
   const diag = [];
   let table = null;
   // v310: 표를 못 찾았을 때 원인을 보려고 이름 후보만 남긴다(공개 통계표 이름·번호·주기 — 키나 원문은 없음)
@@ -95,6 +95,15 @@ async function weekly(key, now) {
     }
   }
   if (!found) return { ok: false, step: 'rows', table: table.name, diag };
+  // v313: ?names=1 — 주간 표의 지역 이름·번호·항목 이름 목록(공개 통계 이름만, 주간 시황 리포트 설계용)
+  if (opts.names && allRows) {
+    const seenNm = new Map();
+    allRows.forEach((x) => {
+      const k = String(x.CLS_ID);
+      if (!seenNm.has(k)) seenNm.set(k, [k, String(x.CLS_FULLNM || x.CLS_NM || '').slice(0, 60), String(x.ITM_NM || '').slice(0, 30)]);
+    });
+    return { ok: true, table: table.name, names: [...seenNm.values()], weeksSample: [...new Set(allRows.map((x) => String(x.WRTTIME_IDTFR_ID)))].slice(0, 30) };
+  }
 
   const items = await Promise.all(WATCH_REGIONS.map(async (r) => {
     try {
@@ -147,10 +156,13 @@ async function monthly(key, now) {
   }
 }
 
-export async function GET() {
+export async function GET(request) {
   const key = (process.env.RONE_SERVICE_KEY || '').trim();
   if (!key) return Response.json({ error: '서버에 RONE_SERVICE_KEY 환경변수가 설정되지 않았습니다.' }, { status: 500 });
   const now = new Date();
+  if (new URL(request.url).searchParams.get('names') === '1') {
+    return Response.json(await weekly(key, now, { names: true }), { headers: { 'Cache-Control': 'public, s-maxage=21600' } });
+  }
   const [m, w] = await Promise.all([monthly(key, now), weekly(key, now)]);
   return Response.json(
     {
