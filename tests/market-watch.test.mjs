@@ -35,6 +35,16 @@ test('pickWeeklyTable: 주간 아파트 매매가격지수 중 가장 짧은 이
   assert.equal(pickWeeklyTable([{ STATBL_ID: 'A1', STATBL_NM: '(월) 매매가격지수_아파트', DTACYCLE_CD: 'MM' }]), null);
 });
 
+test('pickWeeklyTable: 실제 R-ONE 주간 표 이름(v310 배포본에서 받은 목록)', () => {
+  const t = pickWeeklyTable([
+    { STATBL_ID: 'T242143133025413', STATBL_NM: '(주) 규모별 매매가격지수', DTACYCLE_CD: 'WK' },
+    { STATBL_ID: 'T247243133036080', STATBL_NM: '(주) 연령별 매매가격지수', DTACYCLE_CD: 'WK' },
+    { STATBL_ID: 'T248163133074619', STATBL_NM: '(주) 매매수급동향', DTACYCLE_CD: 'WK' },
+    { STATBL_ID: 'T244183132827305', STATBL_NM: '(주) 매매가격지수', DTACYCLE_CD: 'WK' },
+  ]);
+  assert.deepEqual(t, { id: 'T244183132827305', name: '(주) 매매가격지수' });
+});
+
 test('isoWeekId', () => {
   // 2026-12-10(목) → 2026년 1월 1일이 목요일이라 1주 = 12/29(2025)~1/4. 12/10은 50주.
   assert.equal(isoWeekId(new Date(Date.UTC(2026, 11, 10))), '202650');
