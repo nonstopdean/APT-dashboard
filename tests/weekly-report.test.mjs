@@ -23,6 +23,8 @@ test('shortName', () => {
   assert.equal(shortName('부산>서부산권>강서구'), '부산 강서구');
   assert.equal(shortName('경기>경부1권>의왕시'), '의왕시');
   assert.equal(shortName('전국'), '전국');
+  assert.equal(shortName('전남광주>광주>북구'), '광주 북구');
+  assert.equal(shortName('대구>수성구'), '대구 수성구');
 });
 
 test('buildRegionStats: 변동·연속·전주 변동·끝 단계 여부', () => {

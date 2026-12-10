@@ -9,10 +9,12 @@ import {
 } from '../lib/ui-helpers';
 import TradeReport from './TradeReport';
 import DailyReport from './DailyReport';
+import WeeklyMarket from './WeeklyMarket';
 
 // v307: 시장분석센터 한 탭에 12개 보기가 몰려 있던 것을 탭 3개로 나눴다. 단지·지역 비교는 비교분석 탭(CompareTab)으로.
 const SECTION_META = {
   market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
+  weekly: { icon: '📰', title: '주간 시황', desc: '한국부동산원 주간 아파트값으로 전국·관심 지역 흐름을 기사처럼 정리합니다(지역 선택과 무관).' }, // v314
   daily: { icon: '🗓️', title: '수도권 일일 신고', desc: '매일 아침 저장한 수도권 새 실거래 신고를 날짜별로 봅니다(지역 선택과 무관).' },
   report: { icon: '🧾', title: '실거래 리포트', desc: '불러온 기간 전체 거래에서 신고가·주요 거래를 블로그 글처럼 정리합니다.' },
 };
@@ -113,6 +115,11 @@ export default function MarketTab({
           <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>
         )}
       </div>
+      )}
+      {section === 'weekly' && (
+        <div style={{ marginBottom: 12 }}>
+          <WeeklyMarket styles={styles} />
+        </div>
       )}
       {/* v249: 실거래 리포트(블로그식) — 분석기간과 상관없이 불러온 거래 전체로 신고가를 본다 */}
       {section === 'report' && (
