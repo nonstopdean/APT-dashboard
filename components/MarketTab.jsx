@@ -11,11 +11,13 @@ import TradeReport from './TradeReport';
 import DailyReport from './DailyReport';
 import WeeklyMarket from './WeeklyMarket';
 import RegionBrief from './RegionBrief';
+import CandidateCompare from './CandidateCompare';
 
 // v307: 시장분석센터 한 탭에 12개 보기가 몰려 있던 것을 탭 3개로 나눴다. 단지·지역 비교는 비교분석 탭(CompareTab)으로.
 const SECTION_META = {
   market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
   brief: { icon: '📋', title: '지역 리포트', desc: '지역 하나의 지금 분위기(부동산원 주간·월간, 실거래 12개월, 신고가, 규제, 재개발 진행)를 한 장으로 봅니다(지역 선택과 무관).' }, // v316
+  candidates: { icon: '🧭', title: '후보 비교', desc: '매수 후보 지역(성남 원도심·경기 규제/비규제·서울 재개발 축·부산)을 부동산원 주간·월간, 실거래 거래량·평당가·신고가 비율, 84형 가격, 규제로 한 표에 놓고 봅니다(지역 선택과 무관).' }, // v318
   weekly: { icon: '📰', title: '주간 시황', desc: '한국부동산원 주간 아파트값으로 전국·관심 지역 흐름을 기사처럼 정리합니다(지역 선택과 무관).' }, // v314
   daily: { icon: '🗓️', title: '수도권 일일 신고', desc: '매일 아침 저장한 수도권 새 실거래 신고를 날짜별로 봅니다(지역 선택과 무관).' },
   report: { icon: '🧾', title: '실거래 리포트', desc: '불러온 기간 전체 거래에서 신고가·주요 거래를 블로그 글처럼 정리합니다.' },
@@ -81,7 +83,7 @@ export default function MarketTab({
           <DailyReport setSelectedApt={setSelectedApt} styles={styles} />
         </div>
       )}
-      {section !== 'daily' && section !== 'brief' && (
+      {section !== 'daily' && section !== 'brief' && section !== 'candidates' && (
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
         <label style={styles.label}>분석할 지역 추가</label>
         <select
@@ -117,6 +119,9 @@ export default function MarketTab({
           <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>
         )}
       </div>
+      )}
+      {section === 'candidates' && (
+        <CandidateCompare styles={styles} onOpenBrief={() => setViewMode && setViewMode('brief')} />
       )}
       {section === 'brief' && (
         <div style={{ marginBottom: 12 }}>

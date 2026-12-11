@@ -92,6 +92,8 @@ export default function RegionBrief({ styles }) {
 
   useEffect(() => {
     try { const r = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); if (Array.isArray(r)) setRecent(r.filter((x) => x && /^\d{5}$/.test(x.code)).slice(0, 8)); } catch { /* 없음 */ }
+    // v318: 후보 비교 표에서 지역 이름을 누르고 넘어온 경우 그 지역으로
+    try { const o = sessionStorage.getItem('apt-dashboard-brief-open'); if (o && /^\d{5}$/.test(o)) { sessionStorage.removeItem('apt-dashboard-brief-open'); setCode(o); } } catch { /* 없음 */ }
   }, []);
 
   useEffect(() => {
