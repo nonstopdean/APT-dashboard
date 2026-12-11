@@ -79,7 +79,9 @@ export async function GET(request) {
 
   let daily = null;
   const rep = dailyRes?.report;
-  if (rep && !rep.baseline && Array.isArray(rep.byRegion)) {
+  // baseline = 그날 기준만 잡은(새 거래로 치지 않은) 지역 코드 목록
+  const isBaseline = Array.isArray(rep?.baseline) ? rep.baseline.includes(code) : Boolean(rep?.baseline);
+  if (rep && !isBaseline && Array.isArray(rep.byRegion)) {
     const r = rep.byRegion.find((x) => x.code === code);
     daily = { date: String(rep.date), n: r?.n || 0, h: r?.h || 0, since: rep.since || null };
   }
