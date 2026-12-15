@@ -238,14 +238,14 @@ const scoreColor = (v) => (v == null ? PALETTE.textMuted : v >= 65 ? '#1D4ED8' :
 
 // 열마다 "좋은 쪽"(큰 값/작은 값) — 값이 있는 대상이 2개 이상일 때 가장 좋은 칸을 굵게.
 const METRIC_COLS = [
-  { key: 'score', label: '종합 점수', get: (m) => m?.score?.score, better: 'high', fmt: (v) => `${v.toFixed(0)}점` },
+  { key: 'score', label: '종합 점수', get: (m) => m?.score?.score, better: 'high', fmt: (v) => `${v.toFixed(1)}점` }, // v320: 위 1위 요약 줄과 같은 소수 첫째 자리
   { key: 'cagr', label: '연평균 상승률', get: (m) => m?.cagr?.cagr, better: 'high', fmt: fmtPct, signed: true, tip: '처음→마지막 구간 사이를 해마다 같은 비율로 올랐다고 볼 때의 연 상승률(1년 미만이면 -)' },
   { key: 'excess', label: '구 평균 대비(연)', get: (m) => m?.excess?.excess, better: 'high', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%p`, signed: true, optional: true, tip: '단지 연평균 상승률 − 소속 구 평균 연평균 상승률. 둘 다 값이 있는 같은 구간만 비교(1년 이상)' },
   { key: 'chg', label: '기간 등락률', get: (m) => m?.cagr?.changePct, better: 'high', fmt: fmtPct, signed: true },
   { key: 'mdd', label: '최대 낙폭', get: (m) => m?.drawdown?.mdd, better: 'high', fmt: fmtPct, signed: true, tip: '기간 중 그때까지의 최고 구간 대비 가장 크게 떨어진 비율' },
   { key: 'fromPeak', label: '고점 대비 현재', get: (m) => m?.drawdown?.fromPeakNow, better: 'high', fmt: fmtPct, signed: true },
   { key: 'drop', label: '21~23 하락기 낙폭', get: (m) => (m?.downturn?.covered ? m.downturn.drop : null), better: 'high', fmt: fmtPct, signed: true, tip: '2021.01~2022.06 최고 구간 → 그 뒤 2023.12까지 최저 구간. 0에 가까울수록 잘 버텼다' },
-  { key: 'rec', label: '회복률', get: (m) => (m?.downturn?.covered ? m.downturn.recovery : null), better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '(지금 − 하락기 저점) ÷ (고점 − 저점). 100% 이상이면 전고점 회복' },
+  { key: 'rec', label: '회복률', get: (m) => (m?.downturn?.covered ? m.downturn.recovery : null), better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '(지금 − 하락기 저점) ÷ (고점 − 저점). 전고점을 넘었으면 "회복 · 전고점 +N%"로 보여요' },
   { key: 'vol', label: '변동성(연)', get: (m) => m?.volatility, better: 'low', fmt: (v) => `${v.toFixed(1)}%`, tip: '이웃한 구간 등락률의 표준편차를 1년 단위로 환산. 낮을수록 안정적' },
   { key: 'volm', label: '거래량 변화', get: (m) => m?.volume?.changePct, better: 'high', fmt: fmtPct, signed: true },
   { key: 'jr', label: '전세가율', get: (m) => m?.jeonseRatio, better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '최근 12개월 같은 평형대 전세 평당 보증금 평균 ÷ 매매 평당가 평균' },
@@ -326,6 +326,8 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
                     if (c.key === 'mdd' && m?.drawdown?.mdd < 0) title = `${bucketLabel(m.drawdown.peakBucket)} → ${bucketLabel(m.drawdown.troughBucket)}`;
                     if (c.key === 'fromPeak' && m?.drawdown?.topBucket) title = `기간 최고 ${bucketLabel(m.drawdown.topBucket)}`;
                     if (c.key === 'drop' && m?.downturn?.covered) title = m.downturn.troughBucket ? `고점 ${bucketLabel(m.downturn.peakBucket)} → 저점 ${bucketLabel(m.downturn.troughBucket)}` : `고점 ${bucketLabel(m.downturn.peakBucket)} 뒤로 더 낮은 구간이 없어요`;
+                    // v320: 구 평균은 구간마다 팔린 단지 구성이 달라(하락기엔 싼 단지 거래가 줄어) 낙폭이 실제보다 작게 보일 수 있다
+                    if ((c.key === 'drop' || c.key === 'mdd') && s.kind === 'region' && title) title += ' · 구 평균은 그 구간에 팔린 단지 구성이 달라 낙폭이 단지보다 작게 보일 수 있어요';
                     if (c.key === 'volm' && m?.volume) title = `최근 12개월 ${m.volume.recent}건 · 그 앞 12개월 ${m.volume.prev}건`;
                     if (c.key === 'jr' && s.jr) title = `매매 ${s.jr.nSale}건 · 전세 ${s.jr.nJeonse}건`;
                     if (c.key === 'excess' && m?.excess) title = `${s.benchLabel} 대비 · ${bucketLabel(m.excess.fromBucket)} → ${bucketLabel(m.excess.toBucket)} · 단지 ${fmtPct(m.excess.mine)} / 구 ${fmtPct(m.excess.base)} (연)`;
@@ -334,6 +336,14 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
                     if (!m) text = loading ? '…' : '-';
                     if (c.key === 'jr' && !has && s.jrLoading) text = '…';
                     if (c.key === 'rec' && m?.downturn?.covered && m.downturn.recovery == null) text = '하락 없음';
+                    // v320: 회복률 370%처럼 읽기 어려운 값 → 전고점을 넘었으면 "회복 · 전고점 +N%"(지금 ÷ 하락기 고점 − 1)
+                    if (c.key === 'rec' && has && m?.downturn?.peakValue > 0 && m.downturn.troughValue != null) {
+                      const { peakValue: pk, troughValue: tr } = m.downturn;
+                      const now = tr + (v / 100) * (pk - tr);
+                      const overPk = (now / pk - 1) * 100;
+                      if (v >= 100) text = `회복 · 전고점 +${overPk.toFixed(0)}%`;
+                      title = `하락기 고점 ${bucketLabel(m.downturn.peakBucket)} → 저점 ${bucketLabel(m.downturn.troughBucket)} · 회복률 ${v.toFixed(0)}% · 지금은 전고점 ${overPk >= 0 ? '+' : ''}${overPk.toFixed(1)}%`;
+                    }
                     if (c.key === 'volm' && m?.volume && !has) text = `${m.volume.recent}건`;
                     if (c.key === 'excess' && !has && s.kind === 'region' && m) text = '기준';
                     if (c.key === 'score') {
