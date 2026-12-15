@@ -1,5 +1,5 @@
 import { publicError } from '../../../lib/safe-error';
-import { fetchRegionMonth, runPool, lastNMonths, monthsBetween, withRtmsStore, backupNoticeOf } from '../../../lib/molit';
+import { fetchRegionMonth, runPoolRetry, failedKeysOf, lastNMonths, monthsBetween, withRtmsStore, backupNoticeOf } from '../../../lib/molit';
 import { expandRegionCode } from '../../../lib/regions';
 import { filterToComplex } from '../../../lib/api-filter';
 
@@ -66,9 +66,11 @@ export async function GET(request) {
     });
   });
 
-  const { result: results, backup } = await withRtmsStore(() => runPool(tasks, 10));
+  // v321: 실패한 달은 한 번 더(lib/molit.js runPoolRetry)
+  const { result: results, backup } = await withRtmsStore(() => runPoolRetry(tasks, 10));
 
   const rawByMember = {};
+  const failedMember = new Set(); // v321: 끝내 못 받은 `${시군구}_${월}`
   let errorMsg = null;
   results.forEach((r, i) => {
     if (r && r.error) {
@@ -78,6 +80,7 @@ export async function GET(request) {
         ? '국토부 실거래 서버가 응답하지 않아 일부 기간 자료가 비어 있어요. 잠시 뒤 다시 조회해 주세요.'
         : publicError(r.error, '일부 기간의 자료를 불러오지 못했습니다.'));
       rawByMember[keys[i]] = [];
+      failedMember.add(keys[i]);
     } else {
       rawByMember[keys[i]] = r || [];
     }
@@ -102,6 +105,8 @@ export async function GET(request) {
 
   // v286: 국토부 장애로 예비본(마지막으로 정상 받은 자료)을 쓴 경우 알린다
   if (!errorMsg && backup.backup > 0) errorMsg = backupNoticeOf(backup.savedAt);
+  // v321: 요청한 코드 기준으로 끝내 못 받은 달 목록(`${code}_${ym}`) — 화면이 그 달을 0건이 아니라 "모름"으로 다룬다
+  const failed = failedKeysOf(codes, months, expansion, failedMember);
   // v245: ?apt=&dong= 이면 그 단지 거래만(lib/api-filter.js)
-  return Response.json({ data: filterToComplex(data, searchParams), months, error: errorMsg, fetchedAt: new Date().toISOString() });
+  return Response.json({ data: filterToComplex(data, searchParams), months, error: errorMsg, failed, fetchedAt: new Date().toISOString() });
 }
