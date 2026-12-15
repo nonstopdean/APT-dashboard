@@ -5,7 +5,7 @@ import {
 import { PALETTE, LINE_COLORS, fmtPct } from '../lib/ui-helpers';
 import {
   LONG_PERIODS, AREA_BUCKETS, ymShiftLC, buildLongSeries, summarizeLongSeries, bucketLabel,
-  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver, yearlyReturns, yearlySummary,
+  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver, yearlyReturns, yearlySummary, sameComplexYearly,
 } from '../lib/long-compare';
 import { lastCompleteYm } from '../lib/market-change';
 import { jeonseRatio } from '../lib/jeonse-ratio';
@@ -150,7 +150,11 @@ export default function LongCompare({ items, isRent }) {
     const metrics = loaded ? investMetrics(series, {
       unit, counts, completeYm, jeonseRatio: jr?.ratio ?? null, missing: missByKey[cacheKey(code)] || null,
     }) : null;
-    return { label: it.label, kind: it.kind, code, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other };
+    // v323: 구는 "같은 단지 기준" 연도별 상승률도(구성 효과 없는 비교)
+    const sameYearly = it.kind === 'region' && loaded
+      ? sameComplexYearly(rows, { areaKey, valueOf, startYm, endYm, partialYear: String(new Date().getFullYear()) })
+      : null;
+    return { label: it.label, kind: it.kind, code, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other, sameYearly };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [items, rowsByCode, missByKey, otherRows, startYm, endYm, unit, areaKey, isRent, endpoint, period.months, completeYm]);
   // v310: 단지는 같은 목록에 소속 구 평균이 있으면 그 구 대비 초과 상승률(연, %p)을 붙인다(lib excessOver, 겹친 구간만).
@@ -426,16 +430,22 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
 // 꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 보는 표. 그해 거래가 적으면(지역 20건·단지 3건 미만) 빈칸.
 function YearlyReturnsTable({ list, colorOf, areaLabel }) {
   const thisYear = String(new Date().getFullYear());
-  const rows = list.map((s) => {
+  const rows = [];
+  list.forEach((s) => {
     const yr = yearlyReturns(s.series, { minN: s.kind === 'region' ? 20 : 3, partialYear: thisYear });
-    return { s, yr, map: new Map(yr.map((r) => [r.year, r])), sum: yearlySummary(yr) };
+    rows.push({ s, key: s.label, label: s.label, yr, map: new Map(yr.map((r) => [r.year, r])), sum: yearlySummary(yr) });
+    // v323: 구는 바로 아래에 "같은 단지 기준"(단지별 전년 대비의 중간값) 줄을 붙인다
+    if (s.sameYearly && s.sameYearly.some((r) => Number.isFinite(r.chg))) {
+      const sy = s.sameYearly;
+      rows.push({ s, key: `${s.label}|same`, label: '└ 같은 단지 기준', same: true, yr: sy, map: new Map(sy.map((r) => [r.year, r])), sum: yearlySummary(sy) });
+    }
   });
   const years = [...new Set(rows.flatMap((r) => r.yr.filter((x) => Number.isFinite(x.chg)).map((x) => x.year)))].sort();
   if (years.length < 2) return null;
-  // 해마다 가장 많이 오른 대상(값 있는 대상 2개 이상일 때만)
+  // 해마다 가장 많이 오른 대상(값 있는 대상 2개 이상일 때만, "같은 단지 기준" 줄은 비교에서 뺌)
   const bestOf = {};
   years.forEach((y) => {
-    const vals = rows.map((r) => r.map.get(y)?.chg).filter((v) => Number.isFinite(v));
+    const vals = rows.filter((r) => !r.same).map((r) => r.map.get(y)?.chg).filter((v) => Number.isFinite(v));
     if (vals.length >= 2 && !vals.every((v) => v === vals[0])) bestOf[y] = Math.max(...vals);
   });
   const cellBg = (v) => {
@@ -450,6 +460,7 @@ function YearlyReturnsTable({ list, colorOf, areaLabel }) {
       <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '0 0 4px', color: PALETTE.textPrimary }}>연도별 상승률 ({areaLabel} · 그해 평균 평당가의 전년 대비)</h4>
       <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 6px', lineHeight: 1.5 }}>
         꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 볼 수 있어요. 그해 거래가 적으면(구 20건·단지 3건 미만) 빈칸이에요. {thisYear}년은 아직 진행 중이라 요약에서 뺐어요.
+        구 평균은 그해 어떤 단지가 많이 팔렸나에 따라 흔들려서, 구 아래에 <b>같은 단지 기준</b>(단지마다 전년 대비 등락률의 중간값)을 함께 보여요.
       </p>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -462,18 +473,25 @@ function YearlyReturnsTable({ list, colorOf, areaLabel }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ s, map, sum }) => (
-              <tr key={s.label} data-yearly-row={s.label} style={{ borderTop: `1px solid ${PALETTE.border}` }}>
-                <td style={{ ...td, textAlign: 'left', color: colorOf(s), fontWeight: 700 }}>{s.label}</td>
+            {rows.map(({ s, key, label, same, map, sum }) => (
+              <tr key={key} data-yearly-row={key} style={{ borderTop: same ? 'none' : `1px solid ${PALETTE.border}` }}>
+                <td
+                  style={{ ...td, textAlign: 'left', color: same ? PALETTE.textMuted : colorOf(s), fontWeight: same ? 500 : 700, fontSize: same ? 11.5 : 12 }}
+                  title={same ? '두 해 모두 거래가 3건 이상인 단지마다 전년 대비 등락률을 구해 그 중간값. 그해 어떤 단지가 많이 팔렸나에 덜 흔들려요' : undefined}
+                >
+                  {label}{same ? ' ⓘ' : ''}
+                </td>
                 {years.map((y) => {
                   const r = map.get(y);
                   const v = r?.chg;
                   const has = Number.isFinite(v);
-                  const isBest = has && bestOf[y] === v;
+                  const isBest = has && !same && bestOf[y] === v;
+                  let title = r && r.avg != null ? `${y}년 평균 평당 ${(r.avg / 10000).toFixed(2)}억 · 거래 ${r.n.toLocaleString()}건${r.partial ? ' · 진행 중' : ''}` : '그해 거래가 적거나 전년 자료가 없어요';
+                  if (same) title = r ? `${y - 1}·${y}년 모두 3건 이상 거래된 단지 ${r.nComplex}곳의 중간값 · 오른 단지 ${r.up}곳${r.partial ? ' · 진행 중' : ''}${has ? '' : ' (5곳 미만이라 빈칸)'}` : '비교할 단지가 없어요';
                   return (
                     <td
                       key={y}
-                      title={r && r.avg != null ? `${y}년 평균 평당 ${(r.avg / 10000).toFixed(2)}억 · 거래 ${r.n.toLocaleString()}건${r.partial ? ' · 진행 중' : ''}` : '그해 거래가 적거나 전년 자료가 없어요'}
+                      title={title}
                       style={{ ...td, background: cellBg(v), color: has ? signColor(v) : PALETTE.textMuted, fontWeight: isBest ? 800 : 400, textDecoration: isBest ? 'underline' : 'none', textUnderlineOffset: 3, fontStyle: r?.partial ? 'italic' : 'normal' }}
                     >
                       {has ? fmtPct(v) : '-'}
