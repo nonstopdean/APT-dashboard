@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
-  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver, yearlyReturns, yearlySummary, sameComplexYearly,
+  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver, yearlyReturns, yearlySummary, sameComplexYearly, entryYearReturns,
 } from '../lib/long-compare.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -229,4 +229,20 @@ test('sameComplexYearly(v323): 두 해 모두 minN건 이상인 단지의 전년
   // 짝수 개면 가운데 둘의 평균: 정렬 [−5, +10, +10, +20(F)] → (10+10)/2 = 10
   add('F', 2020, 1000, 3); add('F', 2021, 1200, 3);
   near(sameComplexYearly(rows, { areaKey: 'mid', valueOf: (x) => x.v, minComplexes: 4 })[0].chg, 10);
+});
+
+test('entryYearReturns(v324): 그해 평균에 샀다면 마지막 해 평균까지 누적·연평균, 평균 없는 해 건너뜀', () => {
+  // 마지막 해 2023 평균 133.1. 2020(100) → 2023: 3년, 누적 +33.1%, 연 +10%. 2021은 평균 없음(건너뜀). 2022(121) → 2023: 1년, +10%
+  const yr = [
+    { year: '2020', avg: 100 }, { year: '2021', avg: null }, { year: '2022', avg: 121 }, { year: '2023', avg: 133.1, partial: true },
+  ];
+  const e = entryYearReturns(yr);
+  assert.equal(e.toYear, '2023');
+  assert.equal(e.toPartial, true);
+  assert.deepEqual(e.rows.map((r) => r.year), ['2020', '2022']);
+  near(e.rows[0].total, 33.1);
+  near(e.rows[0].cagr, 10);
+  assert.equal(e.rows[0].years, 3);
+  near(e.rows[1].cagr, 10);
+  assert.deepEqual(entryYearReturns([{ year: '2020', avg: 100 }]).rows, []);
 });
