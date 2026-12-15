@@ -5,7 +5,7 @@ import {
 import { PALETTE, LINE_COLORS, fmtPct } from '../lib/ui-helpers';
 import {
   LONG_PERIODS, AREA_BUCKETS, ymShiftLC, buildLongSeries, summarizeLongSeries, bucketLabel,
-  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver,
+  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver, yearlyReturns, yearlySummary,
 } from '../lib/long-compare';
 import { lastCompleteYm } from '../lib/market-change';
 import { jeonseRatio } from '../lib/jeonse-ratio';
@@ -398,6 +398,8 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
 
       {openIdx != null && list[openIdx] && <ScoreBreakdown s={list[openIdx]} color={colorOf(list[openIdx])} />}
 
+      <YearlyReturnsTable list={list} colorOf={colorOf} areaLabel={areaLabel} />
+
       {volData.length > 1 && (
         <>
           <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '14px 0 6px', color: PALETTE.textPrimary }}>연도별 거래량 ({areaLabel})</h4>
@@ -416,6 +418,84 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
           <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>올해는 아직 진행 중이고 최근 한 달은 신고가 덜 끝나 적게 보여요.</div>
         </>
       )}
+    </div>
+  );
+}
+
+// v322: 연도별 상승률 — 해마다 그해 평균 평당가가 전년보다 몇 % 올랐나(lib yearlyReturns).
+// 꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 보는 표. 그해 거래가 적으면(지역 20건·단지 3건 미만) 빈칸.
+function YearlyReturnsTable({ list, colorOf, areaLabel }) {
+  const thisYear = String(new Date().getFullYear());
+  const rows = list.map((s) => {
+    const yr = yearlyReturns(s.series, { minN: s.kind === 'region' ? 20 : 3, partialYear: thisYear });
+    return { s, yr, map: new Map(yr.map((r) => [r.year, r])), sum: yearlySummary(yr) };
+  });
+  const years = [...new Set(rows.flatMap((r) => r.yr.filter((x) => Number.isFinite(x.chg)).map((x) => x.year)))].sort();
+  if (years.length < 2) return null;
+  // 해마다 가장 많이 오른 대상(값 있는 대상 2개 이상일 때만)
+  const bestOf = {};
+  years.forEach((y) => {
+    const vals = rows.map((r) => r.map.get(y)?.chg).filter((v) => Number.isFinite(v));
+    if (vals.length >= 2 && !vals.every((v) => v === vals[0])) bestOf[y] = Math.max(...vals);
+  });
+  const cellBg = (v) => {
+    if (!Number.isFinite(v)) return 'transparent';
+    const a = Math.min(Math.abs(v) / 20, 1) * 0.28 + 0.04;
+    return v > 0 ? `rgba(220,38,38,${a.toFixed(3)})` : v < 0 ? `rgba(37,99,235,${a.toFixed(3)})` : 'transparent';
+  };
+  const th = { padding: '6px 5px', whiteSpace: 'nowrap', fontWeight: 700 };
+  const td = { padding: '6px 5px', whiteSpace: 'nowrap', textAlign: 'right' };
+  return (
+    <div data-yearly-returns="1" style={{ marginTop: 16 }}>
+      <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '0 0 4px', color: PALETTE.textPrimary }}>연도별 상승률 ({areaLabel} · 그해 평균 평당가의 전년 대비)</h4>
+      <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 6px', lineHeight: 1.5 }}>
+        꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 볼 수 있어요. 그해 거래가 적으면(구 20건·단지 3건 미만) 빈칸이에요. {thisYear}년은 아직 진행 중이라 요약에서 뺐어요.
+      </p>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr style={{ color: PALETTE.textMuted, textAlign: 'left' }}>
+              <th style={th}>대상</th>
+              {years.map((y) => <th key={y} style={{ ...th, textAlign: 'right' }}>{y.slice(2)}년{y === thisYear ? '*' : ''}</th>)}
+              <th style={{ ...th, textAlign: 'right' }} title="전년보다 오른 해 / 비교한 해(진행 중인 해 제외)">오른 해</th>
+              <th style={th}>최고 · 최저 해</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ s, map, sum }) => (
+              <tr key={s.label} data-yearly-row={s.label} style={{ borderTop: `1px solid ${PALETTE.border}` }}>
+                <td style={{ ...td, textAlign: 'left', color: colorOf(s), fontWeight: 700 }}>{s.label}</td>
+                {years.map((y) => {
+                  const r = map.get(y);
+                  const v = r?.chg;
+                  const has = Number.isFinite(v);
+                  const isBest = has && bestOf[y] === v;
+                  return (
+                    <td
+                      key={y}
+                      title={r && r.avg != null ? `${y}년 평균 평당 ${(r.avg / 10000).toFixed(2)}억 · 거래 ${r.n.toLocaleString()}건${r.partial ? ' · 진행 중' : ''}` : '그해 거래가 적거나 전년 자료가 없어요'}
+                      style={{ ...td, background: cellBg(v), color: has ? signColor(v) : PALETTE.textMuted, fontWeight: isBest ? 800 : 400, textDecoration: isBest ? 'underline' : 'none', textUnderlineOffset: 3, fontStyle: r?.partial ? 'italic' : 'normal' }}
+                    >
+                      {has ? fmtPct(v) : '-'}
+                    </td>
+                  );
+                })}
+                <td style={td}>{sum ? `${sum.up}/${sum.total}` : '-'}</td>
+                <td style={{ ...td, textAlign: 'left', fontSize: 11.5 }}>
+                  {sum ? (
+                    <>
+                      <span style={{ color: signColor(sum.best.chg) }}>{sum.best.year.slice(2)}년 {fmtPct(sum.best.chg)}</span>
+                      {' · '}
+                      <span style={{ color: signColor(sum.worst.chg) }}>{sum.worst.year.slice(2)}년 {fmtPct(sum.worst.chg)}</span>
+                    </>
+                  ) : '-'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 그해 가장 많이 오른 곳 · *표시는 진행 중인 해. 칸에 마우스를 올리면 그해 평균과 거래 수가 보여요.</div>
     </div>
   );
 }
