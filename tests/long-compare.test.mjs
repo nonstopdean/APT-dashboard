@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
-  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver,
+  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver, yearlyReturns, yearlySummary,
 } from '../lib/long-compare.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -175,4 +175,34 @@ test('volumeTrend(v321): 비교 24개월 안에 못 받은 달이 있으면 변�
   assert.equal(bad.changePct, null);
   assert.equal(bad.gaps, 1);
   assert.equal(bad.prev, 110);
+});
+
+test('yearlyReturns·yearlySummary(v322): 그해 거래 가중 평균의 전년 대비, 빈 해 건너 비교 안 함, 진행 중인 해 요약 제외', () => {
+  // 2020: Q1 100(n1), Q3 200(n3) → (100 + 600)/4 = 175
+  // 2021: Q2 210(n2) → 210 → +20%
+  // 2022: 값 없음(null) → 해 자체가 없음
+  // 2023: Q1 168(n1) → 168, 전년(2022) 없어 chg null
+  // 2024: Q1 151.2(n2) → −10%, partial
+  const s = [
+    { bucket: '2020Q1', value: 100, n: 1 }, { bucket: '2020Q3', value: 200, n: 3 },
+    { bucket: '2021Q2', value: 210, n: 2 }, { bucket: '2022Q1', value: null, n: 0 },
+    { bucket: '2023Q1', value: 168, n: 1 }, { bucket: '2024Q1', value: 151.2, n: 2 },
+  ];
+  const r = yearlyReturns(s, { partialYear: '2024' });
+  assert.deepEqual(r.map((x) => x.year), ['2020', '2021', '2023', '2024']);
+  near(r[0].avg, 175);
+  assert.equal(r[0].chg, null);
+  near(r[1].chg, 20);
+  assert.equal(r[2].chg, null);
+  near(r[3].chg, -10);
+  assert.equal(r[3].partial, true);
+  const sm = yearlySummary(r);
+  assert.equal(sm.total, 1); // 2024는 진행 중이라 빼고 2021만
+  assert.equal(sm.up, 1);
+  assert.equal(sm.best.year, '2021');
+  // minN: 그해 거래 2건 미만이면 평균 없음 → 다음 해 비교도 안 함
+  const r2 = yearlyReturns(s, { minN: 2 });
+  assert.equal(r2[2].avg, null);
+  assert.equal(r2[3].chg, null);
+  assert.equal(yearlySummary([]), null);
 });
