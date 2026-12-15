@@ -161,3 +161,18 @@ test('excessOver: 겹친 기간이 1년 미만이거나 겹친 점이 1개면 nu
   const c = mk('202001', '202512', 'month', { 202001: 100, 202412: 110 });
   assert.equal(excessOver(b, c), null);
 });
+
+test('volumeTrend(v321): 비교 24개월 안에 못 받은 달이 있으면 변화율 null·gaps 수, 없으면 그대로', () => {
+  const counts = new Map();
+  for (let ym = '202412'; ym <= '202611'; ym = ymShiftLC(ym, 1)) counts.set(ym, 10);
+  const ok = volumeTrend(counts, '202611');
+  assert.equal(ok.recent, 120);
+  assert.equal(ok.prev, 120);
+  near(ok.changePct, 0);
+  assert.equal(ok.gaps, 0);
+  counts.delete('202503'); // 실패한 달은 자료가 비어 있다
+  const bad = volumeTrend(counts, '202611', { missing: new Set(['202503', '201901']) }); // 201901은 창 밖이라 안 셈
+  assert.equal(bad.changePct, null);
+  assert.equal(bad.gaps, 1);
+  assert.equal(bad.prev, 110);
+});
