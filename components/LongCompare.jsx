@@ -5,7 +5,7 @@ import {
 import { PALETTE, LINE_COLORS, fmtPct } from '../lib/ui-helpers';
 import {
   LONG_PERIODS, AREA_BUCKETS, ymShiftLC, buildLongSeries, summarizeLongSeries, bucketLabel,
-  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver, yearlyReturns, yearlySummary, sameComplexYearly,
+  investMetrics, monthlyCounts, SCORE_RULES, MIN_SCORE_PARTS, excessOver, yearlyReturns, yearlySummary, sameComplexYearly, entryYearReturns,
 } from '../lib/long-compare';
 import { lastCompleteYm } from '../lib/market-change';
 import { jeonseRatio } from '../lib/jeonse-ratio';
@@ -403,6 +403,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
       {openIdx != null && list[openIdx] && <ScoreBreakdown s={list[openIdx]} color={colorOf(list[openIdx])} />}
 
       <YearlyReturnsTable list={list} colorOf={colorOf} areaLabel={areaLabel} />
+      <EntryYearTable list={list} colorOf={colorOf} areaLabel={areaLabel} />
 
       {volData.length > 1 && (
         <>
@@ -514,6 +515,79 @@ function YearlyReturnsTable({ list, colorOf, areaLabel }) {
         </table>
       </div>
       <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 그해 가장 많이 오른 곳 · *표시는 진행 중인 해. 칸에 마우스를 올리면 그해 평균과 거래 수가 보여요.</div>
+    </div>
+  );
+}
+
+// v324: 매수 연도별 지금까지 수익률 — "그해 평균가에 샀다면 지금(마지막 해 평균)까지 연 몇 %"를 대상끼리 나란히.
+// 언제 샀느냐(시점)를 바꿔도 같은 대상이 앞서는지 보는 표. 값은 연도별 상승률 표와 같은 그해 평균(lib entryYearReturns).
+function EntryYearTable({ list, colorOf, areaLabel }) {
+  const thisYear = String(new Date().getFullYear());
+  const cols = list.map((s) => {
+    const yr = yearlyReturns(s.series, { minN: s.kind === 'region' ? 20 : 3, partialYear: thisYear });
+    const e = entryYearReturns(yr);
+    return { s, e, map: new Map(e.rows.map((r) => [r.year, r])) };
+  }).filter((c) => c.e.rows.length);
+  if (cols.length < 1) return null;
+  const years = [...new Set(cols.flatMap((c) => c.e.rows.map((r) => r.year)))].sort();
+  if (years.length < 2) return null;
+  const toYears = [...new Set(cols.map((c) => c.e.toYear))];
+  // 매수 연도마다 연평균이 가장 높은 대상(2개 이상 값이 있을 때)
+  const winners = {};
+  years.forEach((y) => {
+    const vals = cols.map((c) => ({ c, v: c.map.get(y)?.cagr })).filter((x) => Number.isFinite(x.v));
+    if (vals.length >= 2) winners[y] = vals.reduce((a, b) => (b.v > a.v ? b : a)).c.s.label;
+  });
+  const winCount = {};
+  Object.values(winners).forEach((l) => { winCount[l] = (winCount[l] || 0) + 1; });
+  const compared = Object.keys(winners).length;
+  const top = Object.entries(winCount).sort((a, b) => b[1] - a[1])[0];
+  const th = { padding: '6px 5px', whiteSpace: 'nowrap', fontWeight: 700, textAlign: 'right' };
+  const td = { padding: '6px 5px', whiteSpace: 'nowrap', textAlign: 'right' };
+  return (
+    <div data-entry-years="1" style={{ marginTop: 16 }}>
+      <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '0 0 4px', color: PALETTE.textPrimary }}>매수 연도별 지금까지 수익률 ({areaLabel})</h4>
+      <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 6px', lineHeight: 1.5 }}>
+        그해 평균 평당가에 샀다면 {toYears.length === 1 ? `${toYears[0].slice(2)}년` : '마지막 해'} 평균까지 연 몇 %였는지예요(괄호는 누적). 언제 샀느냐를 바꿔도 같은 곳이 앞서는지 볼 수 있어요.
+        {toYears.includes(thisYear) ? ` ${thisYear}년은 진행 중인 해의 평균이에요.` : ''} 세금·수수료·대출 이자는 빠져 있어요.
+      </p>
+      {top && compared >= 2 && (
+        <div data-entry-summary="1" style={{ fontSize: 12.5, marginBottom: 6 }}>
+          매수 연도 {compared}개 중 <b>{top[0]}</b>이(가) {top[1]}번 가장 높았어요.
+        </div>
+      )}
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr style={{ color: PALETTE.textMuted }}>
+              <th style={{ ...th, textAlign: 'left' }}>매수 연도</th>
+              {cols.map((c) => <th key={c.s.label} style={{ ...th, color: colorOf(c.s) }}>{c.s.label}{toYears.length > 1 ? ` (→${c.e.toYear.slice(2)}년)` : ''}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {years.map((y) => (
+              <tr key={y} data-entry-row={y} style={{ borderTop: `1px solid ${PALETTE.border}` }}>
+                <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}>{y.slice(2)}년</td>
+                {cols.map((c) => {
+                  const r = c.map.get(y);
+                  const has = r && Number.isFinite(r.cagr);
+                  const win = winners[y] === c.s.label;
+                  return (
+                    <td
+                      key={c.s.label}
+                      title={has ? `${y}년 → ${c.e.toYear}년 (${r.years}년) · 누적 ${fmtPct(r.total)} · 연 ${fmtPct(r.cagr)}` : '그해 평균이 없어요'}
+                      style={{ ...td, color: has ? signColor(r.cagr) : PALETTE.textMuted, fontWeight: win ? 800 : 400, textDecoration: win ? 'underline' : 'none', textUnderlineOffset: 3 }}
+                    >
+                      {has ? <>연 {fmtPct(r.cagr)} <span style={{ fontSize: 10.5, color: PALETTE.textMuted }}>({fmtPct(r.total)})</span></> : '-'}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 그해 샀을 때 연평균이 가장 높은 곳. 과거 실거래 평균 기준이라 앞으로의 수익을 보장하지 않아요.</div>
     </div>
   );
 }
