@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketStartYm, bucketRange, cagrOf, drawdownOf, downturnOf, volatilityOf, monthlyCounts, volumeTrend,
-  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver, yearlyReturns, yearlySummary,
+  scorePoints, investScore, investMetrics, ymShiftLC, SCORE_RULES, excessOver, yearlyReturns, yearlySummary, sameComplexYearly,
 } from '../lib/long-compare.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -205,4 +205,28 @@ test('yearlyReturns·yearlySummary(v322): 그해 거래 가중 평균의 전년 
   assert.equal(r2[2].avg, null);
   assert.equal(r2[3].chg, null);
   assert.equal(yearlySummary([]), null);
+});
+
+test('sameComplexYearly(v323): 두 해 모두 minN건 이상인 단지의 전년 대비 중간값, 구성 효과 없음', () => {
+  // 비싼 단지 A(2020 1000×3 → 2021 1100×3, +10%)와 싼 단지 B(2020 500×3 → 2021 550×30, +10%)
+  // 구 평균은 B 거래가 몰려 2020 750 → 2021 (3300+16500)/33 = 600 (−20%)처럼 보이지만, 같은 단지 기준은 +10%.
+  const rows = [];
+  const add = (apt, year, v, n, area = 84) => { for (let i = 0; i < n; i += 1) rows.push({ apt, dong: '가동', year, month: 6, area, v }); };
+  add('A', 2020, 1000, 3); add('A', 2021, 1100, 3);
+  add('B', 2020, 500, 3); add('B', 2021, 550, 30);
+  add('C', 2020, 800, 3); add('C', 2021, 760, 3); // −5%
+  add('D', 2020, 900, 2); add('D', 2021, 2000, 5); // 2020이 2건 → 제외
+  add('E', 2020, 700, 3, 120); add('E', 2021, 9999, 3, 120); // 85㎡ 초과 → 60~85 평형에서 제외
+  const r = sameComplexYearly(rows, { areaKey: 'mid', valueOf: (x) => x.v, minComplexes: 3, partialYear: '2021' });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].year, '2021');
+  assert.equal(r[0].nComplex, 3);
+  near(r[0].chg, 10); // [+10, +10, −5]의 중간값
+  assert.equal(r[0].up, 2);
+  assert.equal(r[0].partial, true);
+  // 단지 수가 minComplexes(기본 5) 미만이면 null
+  assert.equal(sameComplexYearly(rows, { areaKey: 'mid', valueOf: (x) => x.v })[0].chg, null);
+  // 짝수 개면 가운데 둘의 평균: 정렬 [−5, +10, +10, +20(F)] → (10+10)/2 = 10
+  add('F', 2020, 1000, 3); add('F', 2021, 1200, 3);
+  near(sameComplexYearly(rows, { areaKey: 'mid', valueOf: (x) => x.v, minComplexes: 4 })[0].chg, 10);
 });
