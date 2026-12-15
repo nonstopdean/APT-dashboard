@@ -1,5 +1,5 @@
 import { rtmsPublicError } from '../../../lib/safe-error';
-import { fetchRegionMonthRent, runPool, lastNMonths, monthsBetween, withRtmsStore, backupNoticeOf } from '../../../lib/molit';
+import { fetchRegionMonthRent, runPoolRetry, failedKeysOf, lastNMonths, monthsBetween, withRtmsStore, backupNoticeOf } from '../../../lib/molit';
 import { expandRegionCode } from '../../../lib/regions';
 import { filterToComplex } from '../../../lib/api-filter';
 
@@ -64,14 +64,17 @@ export async function GET(request) {
     });
   });
 
-  const { result: results, backup } = await withRtmsStore(() => runPool(tasks, 10));
+  // v321: 실패한 달은 한 번 더(lib/molit.js runPoolRetry), 끝내 못 받은 달은 failed로 알린다
+  const { result: results, backup } = await withRtmsStore(() => runPoolRetry(tasks, 10));
 
   const rawByMember = {};
+  const failedMember = new Set();
   let errorMsg = null;
   results.forEach((r, i) => {
     if (r && r.error) {
       errorMsg = errorMsg || rtmsPublicError(r.error);
       rawByMember[keys[i]] = [];
+      failedMember.add(keys[i]);
     } else {
       rawByMember[keys[i]] = r || [];
     }
@@ -95,5 +98,6 @@ export async function GET(request) {
   // v286: 국토부 장애로 예비본(마지막으로 정상 받은 자료)을 쓴 경우 알린다
   if (!errorMsg && backup.backup > 0) errorMsg = backupNoticeOf(backup.savedAt);
   // v245: ?apt=&dong= 이면 그 단지 거래만(lib/api-filter.js)
-  return Response.json({ data: filterToComplex(data, searchParams), months, error: errorMsg, fetchedAt: new Date().toISOString() });
+  const failed = failedKeysOf(codes, months, expansion, failedMember);
+  return Response.json({ data: filterToComplex(data, searchParams), months, error: errorMsg, failed, fetchedAt: new Date().toISOString() });
 }
