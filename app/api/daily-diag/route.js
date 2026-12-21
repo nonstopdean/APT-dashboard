@@ -29,11 +29,18 @@ const PROBES = [
   ['offi', 'https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade', 'LAWD'],
   ['aptList', 'https://apis.data.go.kr/1613000/AptListService4/getSigunguAptList4', 'SGG'],
   ['tradeNoKey', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade', 'NOKEY'],
+  // v328: 활용신청 여부 확인(재개발 빌라·단독·토지 거래, 건축물대장) — 승인 안 됐으면 보통 HTTP 403/401 또는 resultCode 30번대.
+  ['rowhouse', 'https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade', 'LAWD'],
+  ['detached', 'https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade', 'LAWD'],
+  ['land', 'https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade', 'LAWD'],
+  ['building', 'https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo', 'BLD'],
 ];
 async function probe(serviceKey, ym) {
   const code = '11710';
   const out = await Promise.all(PROBES.map(async ([name, base, kind]) => {
-    const q = kind === 'SGG'
+    const q = kind === 'BLD'
+      ? `?serviceKey=${encodeURIComponent(serviceKey)}&sigunguCd=${code}&bjdongCd=10300&numOfRows=1&pageNo=1&_type=json`
+      : kind === 'SGG'
       ? `?serviceKey=${encodeURIComponent(serviceKey)}&sigunguCode=${code}&pageNo=1&numOfRows=1&_type=json`
       : kind === 'NOKEY'
         ? `?LAWD_CD=${code}&DEAL_YMD=${ym}&numOfRows=1&pageNo=1`
