@@ -16,7 +16,7 @@
 
 ## 환경변수 (이름만. 값은 Vercel/로컬 .env.local)
 필수: `MOLIT_SERVICE_KEY`(국토부 실거래), `KAKAO_REST_API_KEY`(예열), `NEXT_PUBLIC_KAKAO_MAP_KEY`(브라우저 카카오), `NEXT_PUBLIC_NAVER_MAP_KEY_ID`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`(Upstash)
-선택: `KOSIS_API_KEY`(인구·이동; **KOSIS는 base64 형태의 키를 요구**함), `RONE_SERVICE_KEY`, `SCHOOL_LOCATION_API_KEY`(Encoding 버전), `NEIS_API_KEY`, `VWORLD_API_KEY`, `WARMUP_BUDGET_MS`(예열 1회 시간, 기본 45000)
+선택: `ECOS_API_KEY`(한국은행 금리·가계대출, v329), `KOSIS_API_KEY`(인구·이동; **KOSIS는 base64 형태의 키를 요구**함), `RONE_SERVICE_KEY`, `SCHOOL_LOCATION_API_KEY`(Encoding 버전), `NEIS_API_KEY`, `VWORLD_API_KEY`, `WARMUP_BUDGET_MS`(예열 1회 시간, 기본 45000)
 설정 여부는 `/admin/health`에서 확인(값은 노출되지 않는다).
 
 ## 구조
@@ -209,6 +209,8 @@
 - **v325 = 시장분석 "🏛️ 정책·대출 소식" + `/api/policy-news`**(새 파일 `lib/policy-news.js`, `app/api/policy-news/route.js`, `components/PolicyNews.jsx`, `tests/policy-news.test.mjs`; 수정 `MarketTab.jsx` section `policy`, `HomeClient.jsx` 메뉴·`MARKET_MODES`): 정부 공식 보도자료·고시 목록을 읽어(국토부 보도자료 목록 `molit.go.kr/USR/NEWS/m_71/lst.jsp?lcmspage=1~3`(분야 포함), 재정경제부 보도자료 RSS `moef.go.kr/com/detailRssTagService.do?bbsId=MOSFBBS_000000000028`, 금융위 보도자료 목록 `fsc.go.kr/no010101?curPage=1~3`(금융위 RSS는 503), 성남시 고시공고 검색 `seongnam.go.kr/pm010301?srchKey=sj&srchText=정비|재개발|토지거래`) 제목 낱말로 꼬리표(대출·세제·규제·공급·정비·청약·분양·시장 동향, 국토부 주택·도시 분야는 "기타 주택", 장·차관 동정 제외)와 관심 낱말(★ 성남 구역·동탄·토허·조정·LTV·DSR·양도세 등, `WATCH_WORDS`)을 붙인다. 출처 목록은 며칠치뿐이라 읽은 것을 Upstash `policy:items`(최대 500, 1년)에 쌓고 분류는 매번 다시 함. 공개, 키 없음, CDN 30분, `?days=&tag=&source=`, 못 읽은 출처는 `sources[].ok=false, code`. 아침 브리핑이 A등급 공식 출처로 읽을 수 있다. 화면: 기간 7/14/30/90일·★ 관심만·분류·출처 칩, 날짜별 카드(원문 링크). 검증: 단위 테스트 4개 + 실제 4개 사이트 페이지 표본(2026-12-21)으로 읽기 확인(국토부 10·재경부 40·금융위 10·성남 30줄 → 부동산 관련 32건, 소하천정비·동정 제외).
 - **v326 = 국토부 보도자료 인증서**: v325 배포본에서 국토부만 `fetch failed`(재경부 40·금융위 30·성남 60은 정상). www.molit.go.kr이 중간 인증서(TuringSign RSA Secure CA 3, OISTE Server Root RSA G1)를 안 보내서 Node가 확인 못 함(Windows·브라우저는 스스로 채움) → `policy-news/route.js`에 두 인증서(공개 정보)를 넣고 국토부만 `node:https`로 받는다(`getMolitText`). 못 읽은 출처 `code`에 원인 코드(`e.cause.code`)도.
 - **v327**: 인증서는 통과했지만 국토부가 `HTTP_307` — 보안장비가 첫 요청에 쿠키(`TMOSHCooKie`)와 함께 같은 주소로 다시 보내는 방식. `getMolitText`가 받은 쿠키를 붙여 최대 3번 따라간다(국토부 주소로만). PC에서 쿠키를 붙여 다시 물으면 200·10줄 확인.
+- **v328**: `/api/daily-diag?probe=1`에 활용신청 확인용 rowhouse(연립다세대 매매)·detached(단독/다가구 매매)·land(토지 매매)·building(건축HUB 건축물대장 표제부) 추가. 2026-12-21 신청·승인 — 단독·토지는 바로 정상, 연립다세대·건축물대장은 승인 후 반영까지 1~2시간 걸림.
+- **v329 = 금리·가계대출 `/api/rates`**(새 파일 `lib/ecos.js`, `app/api/rates/route.js`; 수정 `components/PolicyNews.jsx` 맨 위 `RatesCard`): 한국은행 ECOS(`ECOS_API_KEY`) 월 자료 — 기준금리(722Y001/0101000)·주담대 금리 은행 신규취급(121Y006/BECBLA0302)·가계대출 잔액 예금취급기관(151Y005/1110000)·주택관련대출 잔액(151Y005/11100A0, 십억원 → 화면은 조). 최근 값·전월 대비·1년 전 대비(금리 %p, 잔액 %). 공개, 키·오류 원문 없음(실패는 `code`만), CDN 12시간. 키가 없거나 다 실패하면 카드 숨김. 표 코드는 ECOS 공개 sample 키로 확인.
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
