@@ -100,10 +100,22 @@ GWPmsp5wOuXLa7XxrmFWDAHTNVsiBhMx/s4a0Yikp3obll6o
 -----END CERTIFICATE-----
 `;
 let molitAgent = null;
-function getMolitText(url, ms = 8000) {
+// v327: 국토부 보안장비가 처음 요청에 307 + 쿠키(TMOSHCooKie)를 주고 같은 주소로 다시 오게 한다 → 받은 쿠키를 붙여 최대 3번 따라간다.
+let molitCookie = '';
+function getMolitText(url, ms = 8000, hop = 0) {
   if (!molitAgent) molitAgent = new https.Agent({ ca: [...tls.rootCertificates, MOLIT_EXTRA_CA], keepAlive: true });
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { agent: molitAgent, headers: UA, timeout: ms }, (res) => {
+    const headers = molitCookie ? { ...UA, Cookie: molitCookie } : UA;
+    const req = https.get(url, { agent: molitAgent, headers, timeout: ms }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && hop < 3) {
+        res.resume();
+        const sc = [].concat(res.headers['set-cookie'] || []).map((c) => String(c).split(';')[0]).filter(Boolean);
+        if (sc.length) molitCookie = sc.join('; ');
+        const next = res.headers.location ? new URL(res.headers.location, url).toString() : url;
+        if (!next.startsWith('https://www.molit.go.kr/')) { reject(new Error(`HTTP_${res.statusCode}`)); return; }
+        getMolitText(next, ms, hop + 1).then(resolve, reject);
+        return;
+      }
       if (res.statusCode !== 200) { res.resume(); reject(new Error(`HTTP_${res.statusCode}`)); return; }
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
