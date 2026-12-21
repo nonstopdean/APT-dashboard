@@ -56,12 +56,13 @@ const MORE_TABS = [
   { key: 'market', label: '시장지표' },
   { key: 'brief', label: '지역 리포트' }, // v316
   { key: 'candidates', label: '후보 비교' }, // v318
+  { key: 'policy', label: '정책·대출 소식' }, // v325
   { key: 'weekly', label: '주간 시황' }, // v314
   { key: 'daily', label: '일일 신고' },
   { key: 'report', label: '실거래 리포트' },
   { key: 'favorites', label: '즐겨찾기' },
 ];
-const MARKET_MODES = ['market', 'brief', 'candidates', 'weekly', 'daily', 'report'];
+const MARKET_MODES = ['market', 'brief', 'candidates', 'policy', 'weekly', 'daily', 'report'];
 const SIDO_FULL_TO_SHORT = {
   서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 광주광역시: '광주',
   대전광역시: '대전', 울산광역시: '울산', 세종특별자치시: '세종', 경기도: '경기', 강원특별자치도: '강원',
@@ -4126,6 +4127,7 @@ export default function HomeClient() {
             { key: 'market', label: '시장지표' },
             { key: 'brief', label: '지역리포트' },
             { key: 'candidates', label: '후보비교' },
+            { key: 'policy', label: '정책소식' },
             { key: 'weekly', label: '주간시황' },
             { key: 'daily', label: '일일신고' },
             { key: 'report', label: '실거래리포트' },
