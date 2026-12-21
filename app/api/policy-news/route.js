@@ -1,3 +1,5 @@
+import https from 'node:https';
+import tls from 'node:tls';
 import { kvReady, kvGet, kvSetEx } from '../../../lib/kv';
 import {
   SOURCES, parseMolitList, parseMofeRss, parseFscList, parseSeongnamList, tagItems, mergeItems, pickItems, countByTag,
@@ -27,14 +29,100 @@ async function getText(url, ms = 8000, encoding = 'utf-8') {
   }
 }
 
+// v326: 국토부(www.molit.go.kr)는 서버가 중간 인증서를 보내지 않는다(발급: TuringSign RSA Secure CA 3 ← OISTE Server Root RSA G1 ← OISTE WISeKey Global Root GB CA).
+// Windows·브라우저는 스스로 받아 채우지만 Node fetch는 못 해서 Vercel에서 "fetch failed"였다 → 이 두 중간 인증서(공개 정보)를 더해 node:https로 받는다.
+const MOLIT_EXTRA_CA = `-----BEGIN CERTIFICATE-----
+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
+q844uBGWG1x5SiE/YG0S/Ew=
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIFYDCCBEigAwIBAgIQZNJN2AY/MXVnrbcTt1VoRTANBgkqhkiG9w0BAQsFADBt
+MQswCQYDVQQGEwJDSDEQMA4GA1UEChMHV0lTZUtleTEiMCAGA1UECxMZT0lTVEUg
+Rm91bmRhdGlvbiBFbmRvcnNlZDEoMCYGA1UEAxMfT0lTVEUgV0lTZUtleSBHbG9i
+YWwgUm9vdCBHQiBDQTAeFw0yNjAyMjUxNTA2MjdaFw0zOTEyMDExNTEwMzFaMEsx
+CzAJBgNVBAYTAkNIMRkwFwYDVQQKDBBPSVNURSBGb3VuZGF0aW9uMSEwHwYDVQQD
+DBhPSVNURSBTZXJ2ZXIgUm9vdCBSU0EgRzEwggIiMA0GCSqGSIb3DQEBAQUAA4IC
+DwAwggIKAoICAQCqrvSrgs/75TcL59WWrZDoSyncVWDjzLyzvC2SueSjevGBtJ5y
+ckPfP6sLJrTuexpp+yjQclxKbWmZ8GMeDNKx/9aMNNDu26xIueqwFI7YB6kkmN3p
+Cb6oIhtZOdEnh9wczfj7s+vpk3jtD843fCZ3bqHYLCFM5IpPxxM8bsfVE5eyqNsk
+aYNW02nLghK7nRvy+DTymCsqjgRn9uOHoR2tbs42dA5eMzvL21GXlGqVPM4YWm5L
+xvwHjy4auUr3ZDQp3KaNUOGNi0vlSBtuLoAQP+SfG2U/EbTqV2mftADrhSSZJPUh
+nZeq+zR/AmsVkK27nloZf6SM2PptKPw4x+NMrWrO2U6Tko7MDGe/C0uWzmZnU2jL
+FxGOWfesnBu5jmhEtxiv5uUPZdyVCbCTErUfPpSlx4h1IbHeCSQqTOK87ExnR8Ip
+iLkKuvnBdM6MGCZl2vdvxox7aFwL7mPAXkvxTsyfLw/h6Jp6k/HgyNu/J+ZlKXs2
+4DMVc/Kda4QIaCs2BysnzHjYaocOR3T0qqATXWR+9NsUrvs65C/BZeO5ekBs8Aa3
+eyib1+FfOHOUrNlwky3chK9GHKJ6LD+BJkLn1NjFbIRmEYt3a1Qco7XYEPCuKfdn
+CIgXXLiXec/qKyruWDPlbekpqmUBDYIT7CULXSxAchUp05As9xpD1WrwaQIDAQAB
+o4IBHDCCARgwDwYDVR0TAQH/BAUwAwEB/zAfBgNVHSMEGDAWgBQ1D8g2Y17io+z5
+O2YVzlFS45GaPTBGBggrBgEFBQcBAQQ6MDgwNgYIKwYBBQUHMAKGKmh0dHA6Ly9w
+dWJsaWMud2lzZWtleS5jb20vY3J0L293Z3JnYmNhLmNlcjARBgNVHSAECjAIMAYG
+BFUdIAAwHQYDVR0lBBYwFAYIKwYBBQUHAwIGCCsGAQUFBwMBMDsGA1UdHwQ0MDIw
+MKAuoCyGKmh0dHA6Ly9wdWJsaWMud2lzZWtleS5jb20vY3JsL293Z3JnYmNhLmNy
+bDAdBgNVHQ4EFgQU8snBDw1jALvsRQ5KH7WxszbNDo0wDgYDVR0PAQH/BAQDAgEG
+MA0GCSqGSIb3DQEBCwUAA4IBAQCiI2dLxIevU2i9Ih26QWi/n/ZXx48IDqLmWdJS
+YhqfNXw9EFKByWvMfdl9UtYF+6eEzFUzw9z2lrnTNRJEx8im4ctnwPBI23iR8S4R
+Ixn6rkt3vzF6fA6lhkH+Mp5TbmjxMT/VAiOkJhM13HXkosvYAivJa2b0tpqW5g8W
+noB3OiSFpCf4/D1ZfqRoD2i4Z9Q40KEVtkpYn8+EwAJ9o3eRUJK/0NxXf8AJRhPG
+nwE+Z4uEjeumoCSS9ThE9JxH261cnPjfTzQilet/JDp6ZrZJCzPiHowMuncEc7nF
+GWPmsp5wOuXLa7XxrmFWDAHTNVsiBhMx/s4a0Yikp3obll6o
+-----END CERTIFICATE-----
+`;
+let molitAgent = null;
+function getMolitText(url, ms = 8000) {
+  if (!molitAgent) molitAgent = new https.Agent({ ca: [...tls.rootCertificates, MOLIT_EXTRA_CA], keepAlive: true });
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { agent: molitAgent, headers: UA, timeout: ms }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); reject(new Error(`HTTP_${res.statusCode}`)); return; }
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('TIMEOUT'), { name: 'AbortError' })));
+    req.on('error', (e) => reject(e?.code ? new Error(String(e.code)) : e));
+  });
+}
+
 const SN = (q) => `https://www.seongnam.go.kr/pm010301?srchKey=sj&cntPerPage=30&srchText=${encodeURIComponent(q)}`;
 const JOBS = [
-  ['molit', () => Promise.all([1, 2, 3].map((p) => getText(`https://www.molit.go.kr/USR/NEWS/m_71/lst.jsp?lcmspage=${p}`).then(parseMolitList)))],
+  ['molit', () => Promise.all([1, 2, 3].map((p) => getMolitText(`https://www.molit.go.kr/USR/NEWS/m_71/lst.jsp?lcmspage=${p}`).then(parseMolitList)))],
   ['mofe', () => getText('https://www.moef.go.kr/com/detailRssTagService.do?bbsId=MOSFBBS_000000000028').then((x) => [parseMofeRss(x)])],
   ['fsc', () => Promise.all([1, 2, 3].map((p) => getText(`https://www.fsc.go.kr/no010101?curPage=${p}`).then(parseFscList)))],
   ['seongnam', () => Promise.all(['정비', '재개발', '토지거래'].map((q) => getText(SN(q)).then(parseSeongnamList)))],
 ];
-const kindOf = (e) => (e?.name === 'AbortError' ? 'TIMEOUT' : String(e?.message || 'ERROR').slice(0, 20).replace(/[^A-Z0-9_]/gi, '') || 'ERROR');
+const kindOf = (e) => (e?.name === 'AbortError' ? 'TIMEOUT' : String(e?.cause?.code || e?.message || 'ERROR').slice(0, 40).replace(/[^A-Z0-9_]/gi, '') || 'ERROR');
 
 export async function GET(request) {
   const sp = new URL(request.url).searchParams;
