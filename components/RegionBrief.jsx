@@ -5,6 +5,7 @@ import { PALETTE } from '../lib/ui-helpers';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
 import { searchRegions } from '../lib/region-search';
 import { fmtEok, fmtMan, fmtYm } from '../lib/region-brief';
+import HouseTrades from './HouseTrades';
 
 // v316: 시장분석 "지역 리포트" — 지역 하나를 고르면 /api/region-brief(부동산원 주간·월간, 국토부 실거래 12개월,
 // 일일 신고, 규제, 재개발 진행)를 한 장의 보고서로 보여준다. 최근 본 지역은 localStorage apt-dashboard-brief-recent.
@@ -219,6 +220,8 @@ export default function RegionBrief({ styles }) {
               </ol>
             </div>
           )}
+
+          {d.region.kind === 'sgg' && <HouseTrades code={d.region.code} styles={styles} />}
 
           <div style={styles.card} className="ui-card" data-brief-zones="1">
             <h3 style={{ ...styles.sectionTitle, fontSize: 14 }}>🏗️ 재개발 진행 ({d.zones.length}곳 정리됨 · {d.zonesUpdated} 기준)</h3>
