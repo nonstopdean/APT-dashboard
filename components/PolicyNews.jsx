@@ -30,6 +30,45 @@ function Chip({ on, onClick, children, data }) {
   );
 }
 
+// v329: 금리·가계대출 숫자 카드(/api/rates, 한국은행 ECOS). 키가 없거나 실패하면 카드를 숨긴다.
+const ymLabel = (t) => (t ? `${t.slice(2, 4)}.${t.slice(4, 6)}` : '');
+const signed = (x, d = 2) => (x == null ? '-' : `${x > 0 ? '▲' : x < 0 ? '▼' : ''}${Math.abs(x).toFixed(d)}`);
+const diffColor = (x) => (x > 0 ? PALETTE.up : x < 0 ? PALETTE.down : PALETTE.textSecondary);
+function RatesCard({ styles }) {
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/rates').then((r) => r.json()).then((j) => { if (alive) setD(j); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const list = (d?.series || []).filter((s) => s.ok);
+  if (!list.length) return null;
+  return (
+    <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card" data-rates-card="1">
+      <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>💰 금리·가계대출 <span style={{ fontSize: 11, fontWeight: 400, color: PALETTE.textSecondary }}>한국은행 ECOS · 월 자료</span></div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+        {list.map((s) => {
+          const rate = s.kind === 'rate';
+          const main = rate ? `${s.v.toFixed(2)}%` : `${(s.v / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}조`;
+          const mPrev = rate ? s.prev?.pp : (s.prev?.amt != null ? s.prev.amt / 1000 : null);
+          const mYear = rate ? s.year?.pp : s.year?.pct;
+          return (
+            <div key={s.id} data-rate={s.id} style={{ border: `1px solid ${PALETTE.border}`, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
+              <div style={{ fontSize: 11, color: PALETTE.textSecondary }}>{s.name}</div>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>{main} <span style={{ fontSize: 11, fontWeight: 400, color: PALETTE.textSecondary }}>{ymLabel(s.t)}</span></div>
+              <div style={{ fontSize: 11 }}>
+                <span style={{ color: diffColor(mPrev) }}>전월 {signed(mPrev, rate ? 2 : 1)}{rate ? '%p' : '조'}</span>
+                {' · '}
+                <span style={{ color: diffColor(mYear) }}>1년 {signed(mYear, 2)}{rate ? '%p' : '%'}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function PolicyNews({ styles }) {
   const [days, setDays] = useState(14);
   const [tag, setTag] = useState(null);
@@ -64,6 +103,7 @@ export default function PolicyNews({ styles }) {
 
   return (
     <div data-policy-news="1">
+      <RatesCard styles={styles} />
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card">
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 700, marginRight: 2 }}>기간</span>
