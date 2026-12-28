@@ -1,5 +1,6 @@
-import { fetchRtms, runPool, lastNMonths } from '../../../lib/molit';
-import { HOUSE_TYPES, parseItemsXml, normalizeHouse, summarizeHouse } from '../../../lib/house-trades';
+import { runPool, lastNMonths } from '../../../lib/molit';
+import { HOUSE_TYPES, normalizeHouse, summarizeHouse } from '../../../lib/house-trades';
+import { fetchHouseMonth } from '../../../lib/house-fetch';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -7,20 +8,6 @@ export const maxDuration = 60;
 
 // v330: 단독·다가구 / 연립·다세대 / 토지 매매 실거래 요약. ?code=41131(시·군·구 5자리) &months=6(1~12) &type=detached,rowhouse,land
 // 공개, 키·오류 원문 없음(못 받은 종류는 code만), CDN 6시간. 재개발 구역(신흥·수진·태평 등)은 이 거래가 대부분이다.
-async function fetchTypeMonth(serviceKey, svc, code, ym) {
-  const out = [];
-  for (let page = 1; page <= 3; page += 1) {
-    const url = `https://apis.data.go.kr/1613000/${svc}/get${svc}?serviceKey=${encodeURIComponent(serviceKey)}&LAWD_CD=${code}&DEAL_YMD=${ym}&numOfRows=1000&pageNo=${page}`;
-    // eslint-disable-next-line no-await-in-loop
-    const text = await (await fetchRtms(url, ym)).text();
-    const p = parseItemsXml(text);
-    if (p.error) return { error: p.error };
-    out.push(...p.items);
-    if (out.length >= p.totalCount || p.items.length === 0) break;
-  }
-  return { items: out };
-}
-
 export async function GET(request) {
   const sp = new URL(request.url).searchParams;
   const code = String(sp.get('code') || '').trim();
@@ -34,7 +21,7 @@ export async function GET(request) {
   const tasks = [];
   for (const type of want) for (const ym of yms) tasks.push({ type, ym });
   const results = await runPool(tasks.map(({ type, ym }) => async () => {
-    try { return { type, ym, ...(await fetchTypeMonth(serviceKey, HOUSE_TYPES[type].svc, code, ym)) }; } catch (e) { return { type, ym, error: 'FETCH' }; }
+    try { return { type, ym, ...(await fetchHouseMonth(serviceKey, type, code, ym)) }; } catch (e) { return { type, ym, error: 'FETCH' }; }
   }), 4);
 
   const types = {};
