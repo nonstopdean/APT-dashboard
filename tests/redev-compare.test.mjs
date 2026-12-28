@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pnuOf, isRedevName, landUseNames, zoneStateOf, groupStats, dongGaps, redevCost } from '../lib/redev-compare.js';
+import { pnuOf, isRedevName, landUseNames, zoneStateOf, groupStats, dongGaps, redevCost, dongCodeOf } from '../lib/redev-compare.js';
 
 const near = (a, b, e = 0.01) => assert.equal(Math.abs(a - b) < e, true);
 
@@ -10,6 +10,14 @@ test('지번 → PNU, 가려진 지번은 null', () => {
   assert.equal(pnuOf('4113110300', '산 12-1'), '4113110300200120001');
   assert.equal(pnuOf('4113110300', '2**'), null);
   assert.equal(pnuOf('', '12'), null);
+});
+
+test('카카오 주소 → 법정동 코드: 다른 구·다른 동은 안 씀', () => {
+  const doc = (address_name, b_code) => ({ address_name, address: { b_code } });
+  const docs = [doc('서울 강서구 송파동', '1150010900'), doc('서울 송파구 송파동', '1171010400')];
+  assert.equal(dongCodeOf(docs, '11710', '송파동'), '1171010400');
+  assert.equal(dongCodeOf(docs, '11710', '가락동'), null);
+  assert.equal(dongCodeOf(undefined, '11710', '송파동'), null);
 });
 
 test('구역 판정: 못 받은 자료는 밖이 아니라 모름, 접합은 뺌', () => {
