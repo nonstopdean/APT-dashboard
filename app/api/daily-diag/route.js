@@ -30,7 +30,7 @@ const PROBES = [
   ['aptList', 'https://apis.data.go.kr/1613000/AptListService4/getSigunguAptList4', 'SGG'],
   ['tradeNoKey', 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade', 'NOKEY'],
   // v328: 활용신청 여부 확인(재개발 빌라·단독·토지 거래, 건축물대장) — 승인 안 됐으면 보통 HTTP 403/401 또는 resultCode 30번대.
-  ['rowhouse', 'https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade', 'LAWD'],
+  ['rowhouse', 'https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2', 'LAWD'],
   ['detached', 'https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade', 'LAWD'],
   ['land', 'https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade', 'LAWD'],
   ['building', 'https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo', 'BLD'],
