@@ -92,15 +92,17 @@ export default function RedevCompare({ selected = [], styles }) {
   const codes = [...new Set([...BASE, ...selected.map(String).filter((c) => /^\d{5}$/.test(c) && !c.endsWith('000'))])];
   const [code, setCode] = useState('41131');
   const inChips = codes.includes(code);
+  const [more, setMore] = useState(0);
+  const pickCode = (c) => { setMore(0); setCode(c); };
   const [st, setSt] = useState({ loading: true, d: null });
   useEffect(() => {
     let dead = false;
-    setSt({ loading: true, d: null });
-    fetch(`/api/redev-compare?code=${code}`).then((r) => r.json())
+    setSt((s) => ({ loading: true, d: more ? s.d : null }));
+    fetch(`/api/redev-compare?code=${code}${more ? `&more=${more}` : ''}`).then((r) => r.json())
       .then((d) => { if (!dead) setSt({ loading: false, d: d?.ok ? d : null }); })
       .catch(() => { if (!dead) setSt({ loading: false, d: null }); });
     return () => { dead = true; };
-  }, [code]);
+  }, [code, more]);
   const d = st.d;
   const small = { fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 };
   const chip = (on) => ({ border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, background: on ? PALETTE.accentSoft : PALETTE.panel, color: PALETTE.textPrimary, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer' });
@@ -113,8 +115,8 @@ export default function RedevCompare({ selected = [], styles }) {
       <div style={styles.card} className="ui-card">
         <h2 style={{ ...styles.sectionTitle, marginTop: 0 }}>재개발 빌라와 아파트, 뭐가 나을까</h2>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          {codes.map((c) => <button key={c} type="button" data-redev-code={c} onClick={() => setCode(c)} style={chip(c === code)}>{labelFor(c)}</button>)}
-          <select value={inChips ? '' : code} onChange={(e) => { if (e.target.value) setCode(e.target.value); }} data-redev-region="1" aria-label="다른 시·군·구 고르기"
+          {codes.map((c) => <button key={c} type="button" data-redev-code={c} onClick={() => pickCode(c)} style={chip(c === code)}>{labelFor(c)}</button>)}
+          <select value={inChips ? '' : code} onChange={(e) => { if (e.target.value) pickCode(e.target.value); }} data-redev-region="1" aria-label="다른 시·군·구 고르기"
             style={{ ...styles.select, width: 'auto', maxWidth: 190, fontSize: 12 }}>
             <option value="">다른 지역 고르기</option>
             {REGION_GROUPS.map((g) => <optgroup key={g.sido} label={g.sido}>{g.items.map((it) => <option key={it.code} value={it.code}>{it.name}</option>)}</optgroup>)}
@@ -126,6 +128,19 @@ export default function RedevCompare({ selected = [], styles }) {
         </a>
         {st.loading && <p style={{ margin: 0, fontSize: 12.5, color: PALETTE.textMuted }}>거래마다 정비구역 안인지 확인하는 중… (처음엔 30초쯤)</p>}
         {!st.loading && !d && <p style={{ margin: 0, fontSize: 12.5, color: '#B23A2E' }}>자료를 받지 못했어요. 잠시 뒤 다시 열어 주세요.</p>}
+        {d && d.unknown > 0 && (
+          <div data-redev-left="1" style={{ background: PALETTE.accentSoft, borderRadius: 10, padding: '9px 12px', margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.6 }}>
+            빌라 거래 {d.unknown.toLocaleString('ko-KR')}건은 구역 안인지 밖인지 아직 확인하지 못해서 아래 빌라 숫자에서 빠져 있어요. 다 확인되면 숫자가 달라질 수 있어요.
+            {d.lookup?.paused
+              ? ' 지금은 브이월드 연결이 끊겨 쉬고 있어요. 15분쯤 뒤에 다시 열어 주세요.'
+              : d.lookup?.left > 0 && (
+                <button type="button" data-redev-more="1" disabled={st.loading} onClick={() => setMore(Date.now())}
+                  style={{ marginLeft: 8, border: 'none', background: PALETTE.accent, color: '#fff', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: st.loading ? 0.5 : 1 }}>
+                  이어서 확인하기
+                </button>
+              )}
+          </div>
+        )}
         {d && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
@@ -150,7 +165,6 @@ export default function RedevCompare({ selected = [], styles }) {
             <p style={small}>
               금액·면적은 최근 13개월 거래의 중간값(직거래·해제 제외). 6개월 변화는 신고가 끝난 {fmtYm(d.completeYm)}까지 6개월과 그 앞 6개월의 전용 평당가 비교라, 팔린 집의 구성이 달라도 바뀌어요. 양쪽 5건 미만이면 빈칸.
               {d.other > 0 && ` 재개발과 방식이 다른 주거환경개선지구 등 ${d.other}건은 양쪽에서 뺐어요.`}
-              {d.unknown > 0 && <strong style={{ color: '#B23A2E' }}> 구역 안팎을 확인하지 못한 빌라 거래 {d.unknown}건은 양쪽에서 뺐어요.</strong>}
               {missing.length > 0 && <strong style={{ color: '#B23A2E' }}> 못 받은 달: {[...new Set(missing)].map(fmtYm).join(', ')}.</strong>}
             </p>
           </>
