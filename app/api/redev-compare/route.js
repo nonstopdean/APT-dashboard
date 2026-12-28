@@ -104,15 +104,21 @@ export async function GET(request) {
     'https://apt-dashboard-five.vercel.app', 'apt-dashboard-five.vercel.app', 'vworld',
   ].filter(Boolean);
   const fresh = [];
-  await runPool(todo.map((p) => async () => {
+  const again = [];
+  const ask = (p, last) => async () => {
     if (Date.now() - t0 > 45000) { count('DEADLINE'); return null; }
     try {
       const r = await fetchLandUse(vworldKey, p, domains);
       const n = landUseNames(r.rows);
       if (n.length) { names[p] = n; fresh.push([luKey(p), { n, at: Date.now() }]); } else count(r.code || 'EMPTY');
-    } catch (e) { count('FETCH'); }
+    } catch (e) { if (last) count('FETCH'); else again.push(p); }
     return null;
-  }), 10);
+  };
+  await runPool(todo.map((p) => ask(p, false)), 8);
+  if (again.length) { // 몰아서 물으면 연결이 끊기는 지번이 있다 → 잠깐 쉬고 천천히 한 번 더
+    await new Promise((r) => { setTimeout(r, 800); });
+    await runPool(again.map((p) => ask(p, true)), 3);
+  }
   if (kvReady()) {
     for (const part of chunk([...newDong, ...fresh], 200)) {
       // eslint-disable-next-line no-await-in-loop
@@ -153,6 +159,7 @@ export async function GET(request) {
     groups, dongs: dongGaps(villa, opt),
     targets: { a59: target(57, 62), a84: target(80, 88) },
     unknown: villa.filter((t) => t.zone === 'unknown').length,
+    other: villa.filter((t) => t.zone === 'other').length,
     zoneNames, allNames,
     recentIn: villa.filter((t) => t.zone === 'in').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).map(slim),
     zones: zonesOf(code), zonesUpdated: REDEV_UPDATED,
