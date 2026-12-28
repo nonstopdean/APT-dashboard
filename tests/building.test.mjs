@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lotOf, parseTitle, normalizeTitle, ageYears, isNotHome } from '../lib/building.js';
+import { lotOf, parseTitle, normalizeTitle, ageYears, isNotHome, hasShop } from '../lib/building.js';
 
 const wrap = (items, resultCode = '00') => JSON.stringify({ response: { header: { resultCode }, body: { items, totalCount: 1 } } });
 
@@ -38,4 +38,6 @@ test('주택이 아닌 용도', () => {
   assert.equal(isNotHome('공동주택'), false);
   assert.equal(isNotHome('제2종근린생활시설'), true);
   assert.equal(isNotHome(''), null);
+  assert.equal(hasShop('공동주택 · 제2종근린생활시설(사무소),공동주택(다세대주택)'), true);
+  assert.equal(hasShop('공동주택 · 다세대 주택'), false);
 });
