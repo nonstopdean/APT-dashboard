@@ -5,6 +5,7 @@ import {
 import { X } from 'lucide-react';
 import LongCompare from './LongCompare';
 import MarketCompare from './MarketCompare';
+import RedevCompare from './RedevCompare';
 import { jeonseRatio } from '../lib/jeonse-ratio';
 import { pyeongMedians } from '../lib/peer-compare';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
@@ -95,13 +96,13 @@ export default function CompareTab({
       })}
     </select>
   );
-  const section = ['basket', 'complexes', 'regions'].includes(compareSection) ? compareSection : 'basket';
+  const section = ['basket', 'complexes', 'regions', 'redev'].includes(compareSection) ? compareSection : 'basket';
 
   return (
     <div style={{ padding: '20px 20px 0' }}>
       {/* v307: 비교분석 안의 보기 전환 */}
       <div data-compare-sections="1" className="no-print" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-        {[['basket', '📌 비교함·장기 추이'], ['complexes', '🏢 단지 비교'], ['regions', '🗺️ 지역 비교']].map(([k, l]) => (
+        {[['basket', '📌 비교함·장기 추이'], ['complexes', '🏢 단지 비교'], ['regions', '🗺️ 지역 비교'], ['redev', '🏚️ 재개발 vs 아파트']].map(([k, l]) => (
           <button
             key={k} type="button" data-compare-section={k}
             onClick={() => setCompareSection && setCompareSection(k)}
@@ -115,7 +116,8 @@ export default function CompareTab({
           </button>
         ))}
       </div>
-      {section !== 'basket' && advancedAnalytics && (
+      {section === 'redev' && <RedevCompare selected={selected} styles={styles} />}
+      {section !== 'basket' && section !== 'redev' && advancedAnalytics && (
         <>
           <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
             <label style={styles.label}>비교할 지역 추가</label>
