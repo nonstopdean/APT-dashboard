@@ -5,6 +5,7 @@ import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan, fmtYm } from '../lib/region-brief';
 import { redevCost } from '../lib/redev-compare';
 import { REGION_GROUPS } from '../lib/regions';
+import MyHomes from './MyHomes';
 
 // v334: 비교분석 → "🏚️ 재개발 vs 아파트" — /api/redev-compare(최근 13개월). 빌라는 정비구역 안/밖으로 나누고 아파트(신축/구축)와 같은 기준으로 놓는다.
 const BASE = ['41131', '41133', '41135'];
@@ -194,6 +195,8 @@ export default function RedevCompare({ selected = [], styles }) {
       )}
 
       {d && <Calc key={code} d={d} styles={styles} />}
+
+      <MyHomes main={{ code, d, loading: st.loading }} styles={styles} />
 
       {d && d.zones.length > 0 && (
         <div style={styles.card} className="ui-card" data-redev-zones="1">
