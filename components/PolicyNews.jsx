@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { SOURCES, TAG_RULES } from '../lib/policy-news';
-import BillsCard, { NaverNewsSearch } from './BillsCard';
+import BillsCard from './BillsCard';
+import NaverNews from './NaverNews';
 
 // v325: 시장분석 → 🏛️ 정책·대출 소식. /api/policy-news(국토부·재정경제부·금융위 보도자료, 성남시 고시공고)를
 // 날짜별로 보여 준다. 제목 낱말로 나눈 것이라 내용 판단은 원문 링크로.
@@ -106,7 +107,7 @@ export default function PolicyNews({ styles }) {
     <div data-policy-news="1">
       <RatesCard styles={styles} />
       <BillsCard styles={styles} />
-      <NaverNewsSearch styles={styles} />
+      <NaverNews styles={styles} />
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card">
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 700, marginRight: 2 }}>기간</span>
