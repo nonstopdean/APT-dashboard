@@ -24,6 +24,8 @@ test('구역 판정: 못 받은 자료는 밖이 아니라 모름, 접합은 뺌
   ]), ['도시지역']);
   assert.equal(zoneStateOf(['도시지역', '정비구역']), 'in');
   assert.equal(zoneStateOf(['도시지역']), 'out');
+  assert.equal(zoneStateOf(['정비구역기타']), 'in');
+  assert.equal(zoneStateOf(['도시지역', '주거환경개선지구']), 'other');
   assert.equal(zoneStateOf([]), 'unknown');
   assert.equal(zoneStateOf(undefined), 'unknown');
 });
