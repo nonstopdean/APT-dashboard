@@ -77,7 +77,7 @@ export default function HouseTrades({ code, styles }) {
                   <tr key={`${x.date}${x.jibun}${x.amount}${i}`}>
                     <td style={styles.td}>{fmtDate(x.date)}</td>
                     <td style={styles.td}>{x.dong} {x.jibun}</td>
-                    <td style={{ ...styles.td, whiteSpace: 'normal' }}>{type === 'rowhouse' ? `${x.name || '-'}${x.floor != null ? ` ${x.floor}층` : ''}` : type === 'land' ? [x.jimok, x.landUse].filter(Boolean).join(' · ') : (x.kind || '-')}{x.buildYear ? ` (${x.buildYear})` : ''}{x.share ? ' · 지분' : ''}</td>
+                    <td style={{ ...styles.td, whiteSpace: 'normal' }}>{type === 'rowhouse' ? `${x.name || '-'}${x.floor != null ? ` ${Number(x.floor) < 0 ? `지하 ${-Number(x.floor)}` : x.floor}층` : ''}` : type === 'land' ? [x.jimok, x.landUse].filter(Boolean).join(' · ') : (x.kind || '-')}{x.buildYear ? ` (${x.buildYear})` : ''}{x.share ? ' · 지분' : ''}</td>
                     <td style={styles.td}>{x.area ? `${AREA_WORD[type]} ${Math.round(x.area)}㎡` : '-'}{type === 'detached' && x.floorArea ? ` · 연 ${Math.round(x.floorArea)}㎡` : ''}</td>
                     <td style={{ ...styles.td, fontWeight: 700 }}>{fmtEok(x.amount)}</td>
                     <td style={styles.td}>{!x.share && x.area ? fmtMan(x.amount / (x.area / 3.305785)) : '-'}</td>
