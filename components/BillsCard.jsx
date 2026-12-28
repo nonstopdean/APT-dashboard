@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { STAGES } from '../lib/bills';
 
-// v332: 🏛️ 정책·대출 소식 위쪽 두 카드 — 법안 진행 단계(/api/bills)와 네이버 뉴스 바로 검색(링크만, API 없음).
+// v332: 🏛️ 정책·대출 소식 위쪽 카드 — 법안 진행 단계(/api/bills).
 const STAGE_COLOR = { received: '#64748B', committee: '#2563EB', law: '#7C3AED', floor: '#B45309', passed: '#0F766E' };
 const VIEWS = [['near', '통과에 가까운 것'], ['passed', '최근 1년 통과'], ['fresh', '새로 발의']];
 
@@ -86,38 +86,6 @@ export default function BillsCard({ styles }) {
         법 이름으로 찾은 거예요. 소득세법·지방세법에는 부동산과 상관없는 법안도 섞여 있으니, 눌러서 제안 이유를 확인하세요. 본회의를 통과해도 공포·시행일은 따로예요.
         {failed.length > 0 && <span style={{ color: '#B23A2E' }}> 지금 못 읽은 법: {failed.map((l) => l.short).join(', ')}</span>}
       </p>
-    </div>
-  );
-}
-
-const NEWS_WORDS = ['성남 재개발', '신흥1구역', '신흥3구역', '수진1구역', '태평3구역', '상대원2구역', '동탄 아파트', '토지거래허가구역', '주택담보대출 규제', '양도세 개정'];
-const newsUrl = (q) => `https://search.naver.com/search.naver?where=news&sort=1&query=${encodeURIComponent(q)}`;
-
-export function NaverNewsSearch({ styles }) {
-  const [q, setQ] = useState('');
-  const submit = (e) => {
-    e.preventDefault();
-    const w = q.trim();
-    if (w) window.open(newsUrl(w), '_blank', 'noopener,noreferrer');
-  };
-  return (
-    <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card" data-naver-news="1">
-      <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>
-        🔎 네이버 뉴스 검색 <span style={{ fontSize: 11, fontWeight: 400, color: PALETTE.textSecondary }}>최신순 · 새 창으로 열려요</span>
-      </div>
-      <form onSubmit={submit} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 신흥3구역 이주" aria-label="네이버 뉴스 검색어"
-          style={{ flex: 1, minWidth: 0, padding: '8px 10px', fontSize: 16, borderRadius: 8, border: `1px solid ${PALETTE.border}`, background: PALETTE.panel, color: PALETTE.textPrimary }} />
-        <button type="submit" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: PALETTE.accent, color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>검색</button>
-      </form>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {NEWS_WORDS.map((w) => (
-          <a key={w} href={newsUrl(w)} target="_blank" rel="noopener noreferrer" data-naver-word={w}
-            style={{ padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap', border: `1px solid ${PALETTE.border}`, background: PALETTE.panel, color: PALETTE.textPrimary }}>
-            {w}
-          </a>
-        ))}
-      </div>
     </div>
   );
 }
