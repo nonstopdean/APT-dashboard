@@ -52,6 +52,15 @@ test('묶음 통계: 최근 6개월 vs 그 앞 6개월, 대지지분 평당가',
   assert.equal(groupStats(mk(4, '20260510', 11000), { completeYm: 202610 }).chg, null);
 });
 
+test('준공연도: 30년 넘은 비율은 연도를 아는 거래 5건 이상일 때만', () => {
+  const y = (buildYear) => ({ ...mk(1, '20260510', 10000)[0], buildYear });
+  const s = groupStats([y(1990), y(1994), y(1996), y(1997), y(2018), y(null)], { completeYm: 202610 });
+  assert.equal(s.medYear, 1996);
+  near(s.old30, 0.6, 1e-9); // 1990·1994·1996 = 3/5 (1996은 꼭 30년)
+  assert.equal(groupStats([y(1990), y(1994)], { completeYm: 202610 }).old30, null);
+  assert.equal(groupStats([y(null)], { completeYm: 202610 }).medYear, null);
+});
+
 test('구역 웃돈: 안 3,000만 vs 밖 2,000만 → +50%, 표본 부족이면 없음', () => {
   const inn = mk(5, '20260510', 15000, 'in'); const out = mk(5, '20260510', 10000, 'out');
   const [g] = dongGaps([...inn, ...out, ...mk(2, '20260510', 1, 'unknown')], { completeYm: 202610 });
