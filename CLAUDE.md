@@ -16,7 +16,7 @@
 
 ## 환경변수 (이름만. 값은 Vercel/로컬 .env.local)
 필수: `MOLIT_SERVICE_KEY`(국토부 실거래), `KAKAO_REST_API_KEY`(예열), `NEXT_PUBLIC_KAKAO_MAP_KEY`(브라우저 카카오), `NEXT_PUBLIC_NAVER_MAP_KEY_ID`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`(Upstash)
-선택: `ECOS_API_KEY`(한국은행 금리·가계대출, v329), `KOSIS_API_KEY`(인구·이동; **KOSIS는 base64 형태의 키를 요구**함), `RONE_SERVICE_KEY`, `SCHOOL_LOCATION_API_KEY`(Encoding 버전), `NEIS_API_KEY`, `VWORLD_API_KEY`, `WARMUP_BUDGET_MS`(예열 1회 시간, 기본 45000)
+선택: `ASSEMBLY_API_KEY`(열린국회정보 법안, v332), `ECOS_API_KEY`(한국은행 금리·가계대출, v329), `KOSIS_API_KEY`(인구·이동; **KOSIS는 base64 형태의 키를 요구**함), `RONE_SERVICE_KEY`, `SCHOOL_LOCATION_API_KEY`(Encoding 버전), `NEIS_API_KEY`, `VWORLD_API_KEY`, `WARMUP_BUDGET_MS`(예열 1회 시간, 기본 45000)
 설정 여부는 `/admin/health`에서 확인(값은 노출되지 않는다).
 
 ## 구조
@@ -213,6 +213,7 @@
 - **v329 = 금리·가계대출 `/api/rates`**(새 파일 `lib/ecos.js`, `app/api/rates/route.js`; 수정 `components/PolicyNews.jsx` 맨 위 `RatesCard`): 한국은행 ECOS(`ECOS_API_KEY`) 월 자료 — 기준금리(722Y001/0101000)·주담대 금리 은행 신규취급(121Y006/BECBLA0302)·가계대출 잔액 예금취급기관(151Y005/1110000)·주택관련대출 잔액(151Y005/11100A0, 십억원 → 화면은 조). 최근 값·전월 대비·1년 전 대비(금리 %p, 잔액 %). 공개, 키·오류 원문 없음(실패는 `code`만), CDN 12시간. 키가 없거나 다 실패하면 카드 숨김. 표 코드는 ECOS 공개 sample 키로 확인.
 - **v330 = 지역 리포트 「🏚️ 빌라·단독·토지 실거래」**(새 파일 `lib/house-trades.js`(`parseItemsXml` 정규식 XML 읽기·오류는 코드만, `normalizeHouse`, `summarizeHouse`, `perPyeong`), `app/api/house-trades/route.js`(`?code=&months=6&type=detached,rowhouse,land`, 공개·CDN 6시간, 종류별 `ok`·`code`·`failedMonths`·`fields`(태그 이름만)), `components/HouseTrades.jsx`, `tests/house-trades.test.mjs`; 수정 `components/RegionBrief.jsx`): 국토부 단독/다가구(RTMSDataSvcSHTrade)·연립다세대(RTMSDataSvcRHTrade)·토지(RTMSDataSvcLandTrade) 매매 최근 6개월. 직거래·해제 제외, 평당가는 단독=대지면적·빌라=전용·토지=거래면적, 지분 거래는 평당가 뺌. 종류 칩·동 칩(건수·평당 중간값)·최근 20건 표. 아직 열리지 않은 종류는 「준비 중」. 재개발 구역(신흥·수진·태평)은 아파트보다 이 거래가 많다.
 - **v331**: 연립다세대 매매 API 주소가 `RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2`로 바뀌어 있었다(옛 주소는 승인된 키도 NOT_REGISTERED 403 — v328·v330의 '승인 반영 대기'는 틀린 추측). `lib/house-trades.js`·`daily-diag` 주소 고침. 새 API가 막히면 공공데이터포털 활용신청 상세의 End Point부터 확인할 것.
+- **v332 = 정책·대출 소식에 「📜 부동산·세금 법안」 + 「🔎 네이버 뉴스 검색」**(새 파일 `lib/bills.js`, `app/api/bills/route.js`, `components/BillsCard.jsx`, `tests/bills.test.mjs`; 수정 `components/PolicyNews.jsx`): 열린국회정보 `TVBPMBILL11`(`ASSEMBLY_API_KEY`, 22대 `AGE=22`)을 법 이름 11개(`LAWS`)로 찾아 단계(`billStage`: 접수 → 위원회 심사 → 법사위 → 본회의 대기 → 본회의 통과, 따로 대안에 반영·폐기·철회)로 나누고 통과에 가까운 것·최근 1년 통과·새로 발의(법마다 10건)로 보여 준다. 공개, 키·오류 원문 없음, CDN 6시간(하나라도 실패하면 저장 안 함). 법 이름 기준이라 소득세법·지방세법은 부동산과 무관한 법안도 섞인다. 네이버 뉴스는 API 없이 검색 화면으로 가는 링크만 — 개발자센터 검색 API는 신규 신청이 끝났고 새 약관이 AI 입력·저장을 금지하므로 결과를 브리핑·분석에 쓰지 말 것. 빌라 지하층은 "지하 1층"으로 표시.
 - 커밋 도구(Claude 작업용): `difflib`으로 원격 원본 대비 덩어리를 만들고 원본에 적용해 새 파일과 같은지 확인한 뒤 브라우저 sessionStorage에 넣어 편집기에 붙여넣는다. api.github.com 비인증 조회는 시간당 60번 한도(넘으면 403 → raw.githubusercontent로).
 - 사용자가 준 참고 자료(다른 AI가 만든 "집시세" diff, TanStack/Tailwind라 직접 적용 불가)의 아이디어: 폰 하단 고정 탭바, 지도 위 검색창·필터 칩, 폰에서 목록 열기/닫기 버튼, 목록에 평당가·"신축" 배지, 지도 키 없을 때 안내 카드.
 - **아직 확인 안 된 것**: 폰 화면, 위치 다듬기가 실제 브라우저에서 단지를 낱개로 푸는지.
