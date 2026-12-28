@@ -1,13 +1,14 @@
 import { fetchRegionMonth, runPool, lastNMonths } from '../../../lib/molit';
 import { normalizeHouse } from '../../../lib/house-trades';
 import { fetchHouseMonth } from '../../../lib/house-fetch';
-import { searchPnu, fetchLandUse } from '../../../lib/vworld';
+import { fetchLandUse } from '../../../lib/vworld';
+import { makeGate } from '../../../lib/daily-report';
 import { regionLabel } from '../../../lib/regions';
 import { lastCompleteYm } from '../../../lib/market-change';
-import { kvReady, kvMGet, kvMSet } from '../../../lib/kv';
+import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
 import { zonesOf, REDEV_UPDATED } from '../../../lib/redev-zones';
 import {
-  pnuOf, landUseNames, zoneStateOf, isRedevName, groupStats, dongGaps, median,
+  pnuOf, dongCodeOf, landUseNames, zoneStateOf, isRedevName, groupStats, dongGaps, median,
 } from '../../../lib/redev-compare';
 
 export const runtime = 'nodejs';
@@ -18,6 +19,13 @@ export const maxDuration = 60;
 // 구역 안팎은 빌라 거래의 지번마다 브이월드 토지이용계획(정비구역 지정 여부)을 물어 정한다. 못 물어본 거래는 '모름'으로 따로 센다.
 // 공개, 키·오류 원문 없음(코드만). 지번별 결과는 Upstash lu:v1:<PNU>에 60일 쓴다.
 const LU_TTL = 60 * 86400 * 1000;
+// v335: 한 번에 수백 곳을 몰아 물었더니 브이월드가 이 서버의 연결을 계속 끊었다(2026-12-28). 한 번에 ASK_MAX곳까지, 고르게 천천히,
+// 연달아 STOP_AFTER번 끊기면 멈추고 PAUSE_S초 동안은 아무도 묻지 않는다. 남은 곳은 다음 조회 때 이어서 묻는다.
+const ASK_MAX = 150;
+const ASK_GAP_MS = 170;
+const STOP_AFTER = 4;
+const PAUSE_S = 900;
+const PAUSE_KEY = 'lu:pause';
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 async function kvGetAll(keys) {
@@ -59,7 +67,8 @@ export async function GET(request) {
     date: `${t.year}${String(t.month).padStart(2, '0')}${String(t.day).padStart(2, '0')}`,
   }));
 
-  // 1) 동 이름 → 법정동 코드 10자리(그 동 지번 하나로 PNU를 찾아 앞 10자리)
+  // 1) 동 이름 → 법정동 코드 10자리(카카오 주소 검색의 b_code)
+  const kakaoKey = (process.env.KAKAO_REST_API_KEY || '').trim();
   const dongs = [...new Set(villa.map((t) => t.dong))].filter(Boolean);
   const dongKey = (d) => `bjd:v1:${code}|${d}`;
   const dongSaved = await kvGetAll(dongs.map(dongKey));
@@ -68,27 +77,24 @@ export async function GET(request) {
   const why = {};
   const count = (c) => { why[c] = (why[c] || 0) + 1; };
   await runPool(dongs.map((d) => async () => {
-    const saved = dongSaved[dongKey(d)];
-    if (/^\d{10}$/.test(String(saved?.c || ''))) { dong10[d] = saved.c; return null; }
-    const samples = [...new Set(villa.filter((t) => t.dong === d).map((t) => t.jibun))].slice(0, 3);
-    for (const j of samples) {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const pnu = await searchPnu(vworldKey, `${regionLabel(code)} ${d} ${j}`);
-        if (/^\d{19}$/.test(String(pnu || '')) && String(pnu).startsWith(code)) {
-          dong10[d] = String(pnu).slice(0, 10);
-          newDong.push([dongKey(d), { c: dong10[d] }]);
-          return null;
-        }
-      } catch (e) { count('DONG_FETCH'); }
-    }
-    count('DONG_NOT_FOUND');
+    const s = dongSaved[dongKey(d)];
+    if (/^\d{10}$/.test(String(s?.c || ''))) { dong10[d] = s.c; return null; }
+    if (!kakaoKey) { count('DONG_NO_KEY'); return null; }
+    try {
+      const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`${regionLabel(code)} ${d}`)}&size=30`, {
+        headers: { Authorization: `KakaoAK ${kakaoKey}` }, cache: 'no-store', signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) { count('DONG_FETCH'); return null; }
+      const c = dongCodeOf((await res.json())?.documents, code, d);
+      if (c) { dong10[d] = c; newDong.push([dongKey(d), { c }]); } else count('DONG_NOT_FOUND');
+    } catch (e) { count('DONG_FETCH'); }
     return null;
   }), 6);
 
   // 2) 지번마다 토지이용계획
   villa.forEach((t) => { t.pnu = pnuOf(dong10[t.dong], t.jibun); });
-  const pnus = [...new Set(villa.map((t) => t.pnu).filter(Boolean))];
+  // 최근에 거래된 지번부터 묻는다
+  const pnus = [...new Set([...villa].sort((a, b) => b.date.localeCompare(a.date)).map((t) => t.pnu).filter(Boolean))];
   const luKey = (p) => `lu:v1:${p}`;
   const saved = await kvGetAll(pnus.map(luKey));
   const names = {};
@@ -104,20 +110,29 @@ export async function GET(request) {
     'https://apt-dashboard-five.vercel.app', 'apt-dashboard-five.vercel.app', 'vworld',
   ].filter(Boolean);
   const fresh = [];
-  const again = [];
-  const ask = (p, last) => async () => {
-    if (Date.now() - t0 > 45000) { count('DEADLINE'); return null; }
+  let paused = false;
+  if (todo.length && kvReady()) { try { paused = !!(await kvGet(PAUSE_KEY)); } catch (e) { /* 모르면 물어본다 */ } }
+  const gate = makeGate(ASK_GAP_MS);
+  let fails = 0;
+  let asked = 0;
+  const ask = (p) => async () => {
+    if (fails >= STOP_AFTER) return null;
+    if (Date.now() - t0 > 40000) { count('DEADLINE'); return null; }
+    await gate();
+    if (fails >= STOP_AFTER) return null;
+    asked += 1;
     try {
       const r = await fetchLandUse(vworldKey, p, domains);
+      fails = 0;
       const n = landUseNames(r.rows);
       if (n.length) { names[p] = n; fresh.push([luKey(p), { n, at: Date.now() }]); } else count(r.code || 'EMPTY');
-    } catch (e) { if (last) count('FETCH'); else again.push(p); }
+    } catch (e) { fails += 1; count('FETCH'); }
     return null;
   };
-  await runPool(todo.map((p) => ask(p, false)), 8);
-  if (again.length) { // 몰아서 물으면 연결이 끊기는 지번이 있다 → 잠깐 쉬고 천천히 한 번 더
-    await new Promise((r) => { setTimeout(r, 800); });
-    await runPool(again.map((p) => ask(p, true)), 3);
+  if (!paused) await runPool(todo.slice(0, ASK_MAX).map(ask), 3);
+  if (fails >= STOP_AFTER) {
+    paused = true;
+    try { await kvSetEx(PAUSE_KEY, 1, PAUSE_S); } catch (e) { /* 저장 못 해도 이번엔 멈춘다 */ }
   }
   if (kvReady()) {
     for (const part of chunk([...newDong, ...fresh], 200)) {
@@ -163,7 +178,7 @@ export async function GET(request) {
     zoneNames, allNames,
     recentIn: villa.filter((t) => t.zone === 'in').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).map(slim),
     zones: zonesOf(code), zonesUpdated: REDEV_UPDATED,
-    lookup: { parcels: pnus.length, asked: todo.length, why, ms: Date.now() - t0 },
+    lookup: { parcels: pnus.length, asked, left: pnus.filter((p) => !names[p]).length, paused, why, ms: Date.now() - t0 },
   }, {
     status: ok ? 200 : 502,
     headers: { 'Cache-Control': !ok ? 'no-store' : partial ? 'public, s-maxage=600' : 'public, s-maxage=21600, stale-while-revalidate=3600' },
