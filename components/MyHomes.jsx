@@ -7,6 +7,7 @@ import { REGION_GROUPS } from '../lib/regions';
 import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
+import BuyCheck from './BuyCheck';
 import { shareOrCopy } from '../lib/copy-text';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { GAIN_AS_OF } from '../lib/gain-tax';
@@ -377,6 +378,9 @@ export default function MyHomes({ main, adding, styles }) {
               </tbody>
             </table>
           </div>
+          {homes.filter((x) => x.h.kind === 'villa').map((x) => (
+            <BuyCheck key={x.h.id} h={x.h} title={x.title} regulated={x.place ? x.place.adjusted : null} onChange={patch} />
+          ))}
           {homes.filter((x) => x.r.missing.length > 0).map((x) => (
             <p key={x.h.id} data-myhome-missing={x.h.id} style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '8px 0 0' }}>{x.title}: {x.r.missing.join('·')} 칸이 비어 있어요. 넣으면 나머지도 계산돼요.</p>
           ))}
