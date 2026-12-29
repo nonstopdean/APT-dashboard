@@ -8,15 +8,20 @@ import { sameArea } from '../lib/lot-trades';
 // v351: 이 건물(지번)의 최근 5년 실거래. area = 견줄 전용면적(㎡), buy = 매수가(만원), onLand(㎡) = 대지지분 넣기.
 const day = (s) => `${s.slice(2, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`;
 export default function LotTrades({ code, dong, jibun, area, buy, landAr, onLand }) {
-  const [st, setSt] = useState(null); // { loading } | { err } | { trades, from, failed }
+  const [st, setSt] = useState(null); // { loading } | { err } | { trades, failed, more(옛 거래를 받는 중) }
   const [all, setAll] = useState(false);
   const seq = useRef(0);
   useEffect(() => { seq.current += 1; setSt(null); setAll(false); }, [code, dong, jibun]);
   const load = async () => {
     seq.current += 1; const my = seq.current;
     setSt({ loading: true });
-    const d = await fetch(`/api/lot-trades?code=${code}&dong=${encodeURIComponent(dong.trim())}&jibun=${encodeURIComponent(jibun.trim())}`).then((r) => r.json()).catch(() => null);
-    if (my === seq.current) setSt(d?.ok ? d : { err: '실거래를 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' });
+    const get = (part, n) => fetch(`/api/lot-trades?code=${code}&dong=${encodeURIComponent(dong.trim())}&jibun=${encodeURIComponent(jibun.trim())}&part=${part}`).then((r) => r.json()).then((d) => (d?.ok ? d : null)).catch(() => null).then((d) => d || { trades: [], failed: n, none: true });
+    const a = await get(1, 24); // 최근 2년을 먼저 보여 주고 그 앞 3년을 이어 받는다
+    if (my !== seq.current) return;
+    if (a.none) { setSt({ err: '실거래를 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' }); return; }
+    setSt({ ...a, more: true });
+    const b = await get(2, 36);
+    if (my === seq.current) setSt({ trades: [...a.trades, ...b.trades], failed: a.failed + b.failed });
   };
   const p = (t, extra) => <p style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '6px 0 0', lineHeight: 1.6, ...extra }}>{t}</p>;
   const trades = st?.trades;
@@ -29,19 +34,20 @@ export default function LotTrades({ code, dong, jibun, area, buy, landAr, onLand
         <button type="button" data-lot-load="1" disabled={!!st?.loading} onClick={load}
           style={{ border: `1px solid ${PALETTE.accent}`, background: PALETTE.panel, color: PALETTE.accentDark, borderRadius: 999, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: st?.loading ? 0.5 : 1 }}>💰 이 건물 지난 실거래 보기</button>
       )}
-      {st?.loading && p('최근 5년 거래를 찾는 중… 처음에는 10초쯤 걸릴 수 있어요.', { color: PALETTE.textMuted })}
+      {st?.loading && p('최근 거래를 찾는 중…', { color: PALETTE.textMuted })}
       {st?.err && p(st.err, { color: '#B23A2E' })}
       {trades && (
         <>
-          <strong style={{ fontSize: 13 }}>💰 이 건물 최근 5년 실거래 {trades.length}건</strong>
-          {!trades.length && p('이 지번으로 신고된 빌라 거래가 없어요.')}
+          <strong style={{ fontSize: 13 }}>💰 이 건물 최근 {st.more ? 2 : 5}년 실거래 {trades.length}건</strong>
+          {st.more && p('그 앞 3년 거래를 더 찾는 중… 이 지역을 처음 볼 때는 10초쯤 걸려요.', { color: PALETTE.textMuted })}
+          {!trades.length && !st.more && p('이 지번으로 신고된 빌라 거래가 없어요.')}
           {s.last && (
             <div data-lot-sum="1" style={{ background: PALETTE.accentSoft, borderRadius: 10, padding: '9px 12px', marginTop: 6, fontSize: 12.5, lineHeight: 1.6 }}>
               같은 면적({s.last.area}㎡) 마지막 거래 <strong>{fmtEok(s.last.amount)}</strong> ({day(s.last.date)}{s.last.floor != null && ` · ${s.last.floor < 0 ? `지하 ${-s.last.floor}` : s.last.floor}층`})
               {diff != null && <div style={{ fontWeight: 800 }}>{Math.abs(diff) < 0.0005 ? '매수가가 이때와 같아요' : `매수가가 이때보다 ${pct} ${diff > 0 ? '높아요' : '낮아요'}`}</div>}
             </div>
           )}
-          {trades.length > 0 && Number(area) > 0 && !s.last && p('같은 면적의 거래는 없어요. 아래 다른 면적 거래를 참고하세요.')}
+          {trades.length > 0 && Number(area) > 0 && !s.last && !st.more && p('같은 면적의 거래는 없어요. 아래 다른 면적 거래를 참고하세요.')}
           {onLand && s.land != null && Number(landAr) !== s.land && (
             <button type="button" data-lot-land="1" onClick={() => onLand(s.land)} style={{ border: `1px solid ${PALETTE.border}`, background: PALETTE.panel, color: PALETTE.accentDark, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginTop: 8 }}>같은 면적의 대지지분 {s.land}㎡ 넣기</button>
           )}
