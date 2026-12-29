@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, checkOf, editHome, packHomes, unpackHomes, mergeHomes } from '../lib/my-homes.js';
+import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, checkOf, editHome, packHomes, unpackHomes, mergeHomes, fairPrice, whatIfs } from '../lib/my-homes.js';
 
 const near = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
 const region = {
@@ -140,4 +140,27 @@ test('공사 동안 살 집: 월 100만 × 5년 = 6,000만을 합계에 더하�
   assert.equal(r.cash, 51000); // 처음 현금은 그대로
   const n = evalHome({ ...villa, rentM: '100' }, { rate: '4', region });
   assert.deepEqual([n.stay, n.total], [null, 144800]);
+});
+
+test('얼마까지면 괜찮을까: 매수가 × 1.24 + 6.94억 + 0.1억 = 15억 → 6.41억, 틀어질 때마다 다시 계산', () => {
+  const ctx = { rate: '4', region };
+  assert.deepEqual(whatIfs(villa, ctx).map((r) => [r.id, Math.round(r.diff), r.fair]), [
+    ['base', 5200, 64100], // 79,600 ÷ 1.24 = 64,193
+    ['late', 400, 60300], // 79,600 ÷ 1.32 = 60,303
+    ['unit', -4740, 56100], // 분담금 79,340 → 69,660 ÷ 1.24 = 56,177
+    ['fall', -9800, 52000], // 64,600 ÷ 1.24 = 52,096
+    ['all', -24540, 41400], // 54,660 ÷ 1.32 = 41,409
+  ]);
+  assert.equal(whatIfs({ ...villa, rentM: '100', rentY: '5' }, ctx)[1].diff, 400 - 8400); // 월세도 7년치
+  assert.equal(fairPrice({ ...villa, unit: '20' }, ctx), 0); // 분담금만 17억
+  assert.equal(whatIfs({ ...villa, unit: '' }, ctx), null);
+  assert.equal(whatIfs(villa, { rate: '4' }), null); // 지역 자료 없음
+  assert.equal(whatIfs({ ...newHome('apt', '41131', 1), buy: '9', area: '59' }, ctx), null);
+});
+test('얼마까지면 괜찮을까: 취득세·중개비를 켜면 그 매수가에서 딱 맞고 100만원 더 주면 넘는다', () => {
+  const ctx = { rate: '4', region, buyer: { owned: '1', broker: true }, place: { metro: true, adjusted: true } };
+  const f = fairPrice(villa, ctx);
+  assert.ok(f > 0 && f < 64100);
+  assert.ok(evalHome({ ...villa, buy: String(f / 10000) }, ctx).diff >= 0);
+  assert.ok(evalHome({ ...villa, buy: String((f + 100) / 10000) }, ctx).diff < 0);
 });

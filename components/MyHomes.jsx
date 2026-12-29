@@ -8,6 +8,7 @@ import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf, hoName } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
 import BuyCheck from './BuyCheck';
+import WhatIf from './WhatIf';
 import { shareOrCopy } from '../lib/copy-text';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { GAIN_AS_OF } from '../lib/gain-tax';
@@ -381,6 +382,9 @@ export default function MyHomes({ main, adding, styles }) {
               </tbody>
             </table>
           </div>
+          {homes.filter((x) => x.h.kind === 'villa').map((x) => (
+            <WhatIf key={x.h.id} h={x.h} title={x.title} ctx={{ rate: st.rate, region: x.region, buyer: st, place: x.place }} />
+          ))}
           {homes.filter((x) => x.h.kind === 'villa').map((x) => (
             <BuyCheck key={x.h.id} h={x.h} title={x.title} regulated={x.place ? x.place.adjusted : null} zones={x.region?.zones} zonesUpdated={x.region?.zonesUpdated} onChange={patch} />
           ))}
