@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
-import { daysUntil } from '../lib/law-history';
+import { daysUntil, groupByDay, markHome } from '../lib/law-history';
 
 // v342: 🏛️ 정책·대출 소식 — 법·시행령이 언제부터 어떻게 바뀌는지(/api/law-changes). 줄을 누르면 법제처가 쓴 개정이유를 펼친다.
 const GROUPS = ['정비', '거래', '세금'];
@@ -22,7 +22,9 @@ function Chip({ on, onClick, children, data }) {
   );
 }
 
-function Why({ r }) {
+function Why({ g }) {
+  const [i, setI] = useState(0);
+  const r = g.items[i];
   const [w, setW] = useState(null);
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -31,12 +33,20 @@ function Why({ r }) {
     fetch(`/api/law-changes?why=${r.seq}`).then((x) => x.json()).catch(() => null).then((d) => { if (alive) setW(d?.ok ? d.lines : 'err'); });
     return () => { alive = false; };
   }, [r.seq, n]);
+  const marked = Array.isArray(w) ? (g.group === '세금' ? markHome(w) : w.map((t) => ({ t, on: false }))) : [];
   const p = { fontSize: 12.5, lineHeight: 1.7, margin: '4px 0 0', overflowWrap: 'anywhere' };
   return (
     <div data-law-why={r.seq} style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 8, paddingTop: 6 }}>
+      {g.items.length > 1 && (
+        <div style={{ ...ROW, margin: '2px 0 6px' }}>
+          {g.items.map((x, k) => <Chip key={x.seq} on={k === i} onClick={() => setI(k)} data={`why-${x.seq}`}>{day(x.anc)} 공포</Chip>)}
+        </div>
+      )}
+      {marked.some((x) => x.on) && <p style={{ ...p, color: PALETTE.accentDark, fontWeight: 700 }}>파란 줄이 있는 곳이 집·부동산 이야기예요.</p>}
+      <p style={{ ...p, color: PALETTE.textMuted }}>법제처가 쓴 글이에요. 시행일이 다른 조항도 함께 적혀 있을 수 있어요.</p>
       {w === null && <p style={{ ...p, color: PALETTE.textMuted }}>개정이유를 불러오는 중…</p>}
       {w === 'err' && <p style={{ ...p, color: '#B23A2E' }}>개정이유를 받지 못했어요. <button type="button" onClick={() => setN((v) => v + 1)} style={{ border: 'none', background: 'none', color: PALETTE.accentDark, fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 12.5 }}>다시 받기</button></p>}
-      {Array.isArray(w) && w.map((t, i) => <p key={i} style={{ ...p, fontWeight: /^◇/.test(t) ? 800 : 400 }}>{t}</p>)}
+      {marked.map(({ t, on }, k) => <p key={k} data-law-home={on ? '1' : undefined} style={{ ...p, fontWeight: /^◇/.test(t) ? 800 : 400, ...(on ? { margin: 0, padding: '3px 0 3px 8px', borderLeft: `3px solid ${PALETTE.accent}`, background: PALETTE.accentSoft } : {}) }}>{t}</p>)}
       <a href={`https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=${r.seq}&efYd=${r.ef}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 8, fontSize: 12.5, fontWeight: 700, color: PALETTE.accentDark }}>국가법령정보센터에서 원문 보기</a>
     </div>
   );
@@ -56,7 +66,7 @@ export default function LawChanges({ styles }) {
   }, []);
   if (!d?.ok) return null;
   const pass = (r) => (!group || r.group === group) && (others || !r.by);
-  const list = d[view].filter(pass);
+  const list = groupByDay(d[view].filter(pass));
   const hidden = d[view].filter((r) => r.by && (!group || r.group === group)).length;
   const reset = (f) => () => { f(); setLimit(5); setOpen(null); };
   const missing = d.laws.filter((l) => !l.at);
@@ -67,7 +77,7 @@ export default function LawChanges({ styles }) {
         ⚖️ 법·시행령, 언제부터 바뀌나 <span style={{ fontSize: 11, fontWeight: 400, color: PALETTE.textSecondary }}>국가법령정보센터 · 법령 {d.laws.length}개</span>
       </div>
       <div style={ROW}>
-        {VIEWS.map(([k, t]) => <Chip key={k} on={view === k} onClick={reset(() => setView(k))} data={k}>{t} {d[k].filter(pass).length}</Chip>)}
+        {VIEWS.map(([k, t]) => <Chip key={k} on={view === k} onClick={reset(() => setView(k))} data={k}>{t} {groupByDay(d[k].filter(pass)).length}</Chip>)}
       </div>
       <div style={ROW}>
         <Chip on={!group} onClick={reset(() => setGroup(null))} data="all">모두</Chip>
@@ -76,8 +86,8 @@ export default function LawChanges({ styles }) {
       </div>
       {!list.length && <p style={{ fontSize: 12.5, color: PALETTE.textMuted, margin: '4px 0' }}>{view === 'upcoming' ? '공포됐지만 아직 시행 전인 개정이 없어요.' : '최근 1년에 시행된 개정이 없어요.'}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6 }}>
-        {list.slice(0, limit).map((r) => {
-          const k = `${r.seq}|${r.ef}`; const on = open === k; const left = daysUntil(r.ef, d.today);
+        {list.slice(0, limit).map((g) => {
+          const r = g.items[0]; const k = g.key; const on = open === k; const left = daysUntil(g.ef, d.today);
           return (
             <div key={k} data-law-row={k} style={{ border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
               <button type="button" onClick={() => setOpen(on ? null : k)} aria-expanded={on} style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: PALETTE.textPrimary }}>
@@ -86,10 +96,10 @@ export default function LawChanges({ styles }) {
                   <span style={{ fontSize: 13, fontWeight: 700, overflowWrap: 'anywhere' }}>{r.name}</span>
                 </span>
                 <span style={{ display: 'block', fontSize: 11.5, color: PALETTE.textSecondary, marginTop: 3 }}>
-                  <strong>{day(r.ef)} 시행</strong> · {day(r.anc)} 공포 · {r.rev} · {on ? '접기 ▴' : '무엇이 바뀌나 ▾'}
+                  <strong>{day(r.ef)} 시행</strong> · {day(r.anc)} 공포 · {r.rev}{g.items.length > 1 ? ` 외 ${g.items.length - 1}건` : ''} · {on ? '접기 ▴' : '무엇이 바뀌나 ▾'}
                 </span>
               </button>
-              {on && <Why r={r} />}
+              {on && <Why g={g} />}
             </div>
           );
         })}
