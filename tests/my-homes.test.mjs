@@ -131,3 +131,13 @@ test('가져온 목록 더하기: 같은 매물은 바꾸고 6개까지', () => 
   assert.equal(m.left, 1);
   assert.equal(m.st.rate, '5');
 });
+
+test('공사 동안 살 집: 월 100만 × 5년 = 6,000만을 합계에 더하고, 하나라도 비면 모름', () => {
+  const r = evalHome({ ...villa, rentM: '100', rentY: '5' }, { rate: '4', region });
+  assert.equal(r.stay, 6000);
+  assert.equal(r.total, 150800); // 144,800 + 6,000
+  assert.equal(r.diff, -800); // 150,000 − 150,800
+  assert.equal(r.cash, 51000); // 처음 현금은 그대로
+  const n = evalHome({ ...villa, rentM: '100' }, { rate: '4', region });
+  assert.deepEqual([n.stay, n.total], [null, 144800]);
+});

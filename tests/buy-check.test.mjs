@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buyChecks, askText, CHECK_IDS } from '../lib/buy-check.js';
+import { REDEV_ZONES } from '../lib/redev-zones.js';
 import { newHome, pickUnit, cleanHomes, editHome, packHomes, unpackHomes } from '../lib/my-homes.js';
 
 const base = newHome('villa', '41131', 1);
@@ -63,4 +64,17 @@ test('호수를 고르면 빈 면적을 채우고, 바꿔 고르면 따라 바�
   assert.deepEqual([b.area, b.hosu.ho], ['38', '301']);
   assert.equal(pickUnit({ ...b, area: '50' }, { dong: '', ho: '201', kind: 'home', area: 40.1 }).area, '50');
   assert.equal(pickUnit(b, { dong: '', ho: '1', kind: '', area: null }).area, '');
+});
+
+test('시행자가 2025.5.20 전에 지정된 구역은 인가 뒤에도 위험으로 단정하지 않지만 질문은 남는다', () => {
+  const h = { ...base, stage: 'after', zoneId: 'sujin1' };
+  const old = buyChecks(h, true, { name: '수진1구역', oldRule: true });
+  assert.equal(old.find((x) => x.id === 'stage').state, '');
+  assert.match(askText('x', old, []), /관리처분인가가 났나요/);
+  assert.equal(buyChecks(h, true, { name: '상대원2구역' }).find((x) => x.id === 'stage').state, 'bad');
+  assert.equal(cleanHomes({ items: [{ ...h, zoneId: 'x<' }] }).items[0].zoneId, '');
+  assert.deepEqual([editHome({ ...h, jibun: '1' }, { jibun: '2' }).zoneId, unpackHomes(packHomes(cleanHomes({ items: [h] }))).items[0].zoneId], ['', 'sujin1']);
+});
+test('구역 목록: 2025.5.20 뒤에 시행자가 지정된 상대원3과 조합 방식은 예외가 아니다', () => {
+  assert.deepEqual(REDEV_ZONES.filter((z) => z.oldRule).map((z) => z.id), ['sujin1', 'shinheung1', 'shinheung3', 'taepyeong3']);
 });

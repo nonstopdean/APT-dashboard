@@ -13,10 +13,11 @@ import { copyText } from '../lib/copy-text';
 const RED = '#B23A2E';
 const btn = (on) => ({ border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, background: on ? PALETTE.accent : PALETTE.panel, color: on ? '#fff' : PALETTE.textPrimary, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer' });
 
-export default function BuyCheck({ h, title, regulated, onChange }) {
+export default function BuyCheck({ h, title, regulated, zones = [], zonesUpdated, onChange }) {
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState('');
-  const list = buyChecks(h, regulated);
+  const zone = zones.find((z) => z.id === h.zoneId);
+  const list = buyChecks(h, regulated, zone);
   const isDone = (x) => x.state === 'ok' || h.done.includes(x.id);
   const bad = list.filter((x) => x.state === 'bad').length;
   const n = list.filter(isDone).length;
@@ -55,6 +56,15 @@ export default function BuyCheck({ h, title, regulated, onChange }) {
                 {x.id === 'use' && h.code && h.dong.trim() && lotOf(h.jibun) && (
                   <UnitList code={h.code} dong={h.dong} jibun={h.jibun} picked={h.hosu}
                     onPick={(u) => onChange(pickUnit(h, u))} />
+                )}
+                {x.id === 'stage' && zones.length > 0 && (
+                  <div data-buycheck-zones="1" style={{ marginTop: 6 }}>
+                    <div>어느 구역인지 고르면 단계를 넣어 드려요. 모르면 중개사에게 구역 이름을 물어보세요.</div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      {zones.map((z) => <button key={z.id} type="button" data-buycheck-zone={z.id} aria-pressed={h.zoneId === z.id} onClick={() => onChange({ ...h, ...(h.zoneId === z.id ? { zoneId: '', stage: '' } : { zoneId: z.id, stage: z.stage >= 4 ? 'after' : 'before' }) })} style={{ ...btn(h.zoneId === z.id), overflowWrap: 'anywhere', textAlign: 'left' }}>{z.name}</button>)}
+                    </div>
+                    {zone && <div data-buycheck-zoneinfo="1" style={{ marginTop: 4 }}><strong>{zone.name}</strong>: {zonesUpdated} 조사 기준 「{zone.stageLabel}」 단계예요. 그 뒤에 바뀌었을 수 있어요.</div>}
+                  </div>
                 )}
                 {x.id === 'stage' && !h.gone && (
                   <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>

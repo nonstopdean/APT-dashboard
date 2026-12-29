@@ -24,6 +24,7 @@ const FIELDS = {
   villa: [
     ['buy', '매수가', '억', '예: 6'], ['area', '전용면적', '㎡', '예: 45'], ['landAr', '대지지분', '㎡', '등기부 대지권'], ['right', '권리가액', '억', '안내문 금액'],
     ['unit', '조합원 분양가', '억', '안내문 금액'], ['years', '입주까지', '년', ''],
+    ['rentM', '공사 동안 살 집 월세', '만원', '예: 100'], ['rentY', '그 집에 살 기간', '년', '이주부터 입주까지'],
   ],
   apt: [['buy', '매수가', '억', '예: 9'], ['area', '전용면적', '㎡', '예: 59']],
   both: [['deposit', '이어받을 전세 보증금', '억', '없으면 빈칸'], ['loan', '대출', '억', '없으면 빈칸'], ['fee', '취득세·중개비 등', '억', '예: 0.1']],
@@ -250,6 +251,8 @@ export default function MyHomes({ main, adding, styles }) {
     villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
     villas && ['extra', '나중에 낼 분담금', onlyVilla((x) => (x.r.extra < 0 ? `${fmtEok(-x.r.extra)} 돌려받음` : fmtEok(x.r.extra ?? NaN)))],
     villas && ['interest', '기다리는 동안 이자', onlyVilla((x) => fmtEok(x.r.interest))],
+    villas && ['stay', '공사 동안 살 집', onlyVilla((x) => (x.r.stay == null ? muted('월세·기간 넣기') : <>{x.r.stay ? fmtMan(x.r.stay) : '0원'}
+      {Number(x.h.rentY) > Number(x.h.years) && x.h.years !== '' && red('입주까지보다 길어요')}</>))],
     auto && villas && ['later', '입주 때 취득세', onlyVilla((x) => (x.r.later == null ? muted('새 집 건물값 넣기') : fmtMan(x.r.later)))],
     ['total', '다 합친 돈', (x) => <strong>{fmtEok(x.r.total)}</strong>],
     ['perPy', '새 집·아파트 평당', (x) => (x.r.perPy == null ? '-' : <>{best(fmtMan(x.r.perPy), minPy != null && x.r.perPy === minPy)} {muted(`(${x.r.pyeong}평)`)}</>)],
@@ -379,15 +382,15 @@ export default function MyHomes({ main, adding, styles }) {
             </table>
           </div>
           {homes.filter((x) => x.h.kind === 'villa').map((x) => (
-            <BuyCheck key={x.h.id} h={x.h} title={x.title} regulated={x.place ? x.place.adjusted : null} onChange={patch} />
+            <BuyCheck key={x.h.id} h={x.h} title={x.title} regulated={x.place ? x.place.adjusted : null} zones={x.region?.zones} zonesUpdated={x.region?.zonesUpdated} onChange={patch} />
           ))}
           {homes.filter((x) => x.r.missing.length > 0).map((x) => (
             <p key={x.h.id} data-myhome-missing={x.h.id} style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '8px 0 0' }}>{x.title}: {x.r.missing.join('·')} 칸이 비어 있어요. 넣으면 나머지도 계산돼요.</p>
           ))}
           <p style={small}>
-            처음 필요한 현금 = 매수가 − 이어받을 보증금 − 대출 + 취득세·중개비 등. 다 합친 돈 = 매수가 + 취득세·중개비 등{villas ? `${auto ? '(입주 때 취득세 포함)' : ''} + 분담금 + 이자(빌라만, 매수가 전액에 단순 이자)` : ''}. 파란 글씨는 가장 낮은 값이에요.{owing && ' 매달 갚을 돈은 넣은 대출을 30년 동안 원금과 이자를 합쳐 똑같이 나눠 갚을 때예요(재개발 분담금 대출은 빼고).'}
+            처음 필요한 현금 = 매수가 − 이어받을 보증금 − 대출 + 취득세·중개비 등. 다 합친 돈 = 매수가 + 취득세·중개비 등{villas ? `${auto ? '(입주 때 취득세 포함)' : ''} + 분담금 + 이자(빌라만, 매수가 전액에 단순 이자) + 공사 동안 살 집 월세(넣었을 때만)` : ''}. 파란 글씨는 가장 낮은 값이에요.{owing && ' 매달 갚을 돈은 넣은 대출을 30년 동안 원금과 이자를 합쳐 똑같이 나눠 갚을 때예요(재개발 분담금 대출은 빼고).'}
             평당은 공급면적으로 환산한 추정이고, 아파트의 나이·위치 차이는 반영하지 않아요. 신축 시세는 그 구에서 준공 10년 이내 아파트의 최근 거래 중간값이에요.
-            {villas && ' 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
+            {villas && ' 공사 동안 살 집이 전세라면 보증금 이자를 12로 나눠 월세 칸에 넣으세요. 이주비 대출과 이사비는 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
           </p>
           {auto && (
             <p style={small} data-myhome-loannote="1">
