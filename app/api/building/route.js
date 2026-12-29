@@ -31,11 +31,18 @@ export async function GET(request) {
   }
   const url = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(serviceKey)}`
     + `&sigunguCd=${d10.slice(0, 5)}&bjdongCd=${d10.slice(5)}&platGbCd=${lot.plat}&bun=${lot.bun}&ji=${lot.ji}&numOfRows=50&pageNo=1&_type=json`;
+  // v339: 건축HUB가 가끔 6초쯤 끌다가 503을 낸다(다시 물으면 나온다) → 5xx면 한 번만 더 묻는다.
   let p = null;
   try {
-    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
-    p = parseTitle(await res.text());
-    if (p.error) return fail(res.ok ? p.error : `HTTP_${res.status}`);
+    for (let i = 0; i < 2; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8500) });
+      if (res.status >= 500 && i === 0) continue;
+      // eslint-disable-next-line no-await-in-loop
+      p = parseTitle(await res.text());
+      if (p.error) return fail(res.ok ? p.error : `HTTP_${res.status}`);
+      break;
+    }
   } catch (e) { return fail(e?.name === 'TimeoutError' ? 'TIMEOUT' : 'FETCH'); }
   const out = { rows: p.rows.map(normalizeTitle), total: p.total };
   if (out.rows.length && kvReady()) { try { await kvSetEx(key, out, TTL_S); } catch (e) { /* 저장 못 해도 응답은 준다 */ } }
