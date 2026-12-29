@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { REGION_GROUPS } from '../lib/regions';
+import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf } from '../lib/building';
 import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
 
@@ -104,9 +105,8 @@ export default function MyHomes({ main, adding, styles }) {
   // 지번 확인(정비구역 + 건축물대장). 기다리는 동안 매물을 고치거나 지웠으면 결과를 버린다.
   const check = async (h) => {
     const q = `code=${h.code}&dong=${encodeURIComponent(h.dong.trim())}&jibun=${encodeURIComponent(h.jibun.trim())}`;
-    const get = (u) => fetch(`${u}?${q}`).then((r) => r.json()).catch(() => null);
     setChecking((c) => ({ ...c, [h.id]: true }));
-    const [z, b] = await Promise.all([get('/api/parcel-zone'), get('/api/building')]);
+    const [z, b] = await Promise.all([fetch(`/api/parcel-zone?${q}`).then((r) => r.json()).catch(() => null), fetchBuilding(q)]);
     setChecking((c) => ({ ...c, [h.id]: false }));
     const now = latest.current;
     save({ ...now, items: now.items.map((x) => (x.id === h.id && x.code === h.code && x.dong === h.dong && x.jibun === h.jibun ? { ...x, check: checkOf(z, b) } : x)) });

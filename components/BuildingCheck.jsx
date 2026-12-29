@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
+import { fetchBuilding } from '../lib/building-fetch';
 import { checkOf } from '../lib/my-homes';
 import { lotOf, ageYears, isNotHome, hasShop } from '../lib/building';
 
@@ -52,7 +53,7 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
     setSt({ loading: true }); setZ({ loading: true });
     fetch(`/api/parcel-zone?code=${code}&dong=${encodeURIComponent(dn)}&jibun=${encodeURIComponent(j)}`).then((r) => r.json()).catch(() => null)
       .then((d) => { if (my === seq.current) setZ(d?.ok ? { ...d, dong: dn, jibun: j } : d?.code === 'DONG_NOT_FOUND' ? null : { err: ZERR[d?.code] || '지금은 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.' }); });
-    fetch(`/api/building?code=${code}&dong=${encodeURIComponent(dn)}&jibun=${encodeURIComponent(j)}`).then((r) => r.json()).catch(() => null)
+    fetchBuilding(`code=${code}&dong=${encodeURIComponent(dn)}&jibun=${encodeURIComponent(j)}`, { alive: () => my === seq.current, onRetry: () => setSt({ loading: true, again: true }) })
       .then((d) => {
         if (my !== seq.current) return;
         setSt(d?.ok ? { ok: true, rows: d.rows, total: d.total, at: `${dn} ${j}`, dong: dn, jibun: j } : { err: ERR[d?.code] || '건축물대장을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' });
@@ -86,10 +87,10 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
         <label style={lab}>지번
           <input value={jibun} maxLength={14} onChange={(e) => setJibun(e.target.value)} placeholder="예: 3740-9" data-building-input="jibun" style={input} />
         </label>
-        <button type="submit" disabled={!!st?.loading} data-building-go="1" style={{ border: 'none', background: PALETTE.accent, color: '#fff', borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: st?.loading ? 0.5 : 1 }}>확인</button>
+        <button type="submit" disabled={!!st?.loading && !st.again} data-building-go="1" style={{ border: 'none', background: PALETTE.accent, color: '#fff', borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: st?.loading && !st.again ? 0.5 : 1 }}>확인</button>
       </form>
       <ZoneBox z={z} isNewDong={newDongs.includes(z?.dong)} />
-      {st?.loading && <p style={{ fontSize: 12.5, color: PALETTE.textMuted, margin: '10px 0 0' }}>건축물대장을 찾는 중…</p>}
+      {st?.loading && <p style={{ fontSize: 12.5, color: PALETTE.textMuted, margin: '10px 0 0' }}>{st.again ? '정부 서버가 늦어서 건축물대장을 다시 묻고 있어요. 조금만 기다려 주세요…' : '건축물대장을 찾는 중…'}</p>}
       {st?.err && <p style={{ fontSize: 12.5, color: '#B23A2E', margin: '10px 0 0' }} data-building-error="1">{st.err}</p>}
       {st?.rows && (
         <div style={{ marginTop: 12 }} data-building-result="1">
