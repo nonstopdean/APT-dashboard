@@ -1,4 +1,5 @@
 import { lotOf, parseTitle, normalizeTitle } from '../../../lib/building';
+import { hedged } from '../../../lib/hedge';
 import { dong10Of } from '../../../lib/land-use';
 import { kvReady, kvGet, kvSetEx } from '../../../lib/kv';
 
@@ -31,19 +32,17 @@ export async function GET(request) {
   }
   const url = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(serviceKey)}`
     + `&sigunguCd=${d10.slice(0, 5)}&bjdongCd=${d10.slice(5)}&platGbCd=${lot.plat}&bun=${lot.bun}&ji=${lot.ji}&numOfRows=50&pageNo=1&_type=json`;
-  // v339: 건축HUB가 가끔 6초쯤 끌다가 503을 낸다(다시 물으면 나온다) → 5xx면 한 번만 더 묻는다.
+  // v340: 건축HUB가 가끔 6초쯤 끌다가 503을 낸다(정상은 1초 안팎) → 2초 안에 답이 없으면 겹쳐서 다시 묻는다(모두 4번까지).
   let p = null;
   try {
-    for (let i = 0; i < 2; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
-      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8500) });
-      if (res.status >= 500 && i === 0) continue;
-      // eslint-disable-next-line no-await-in-loop
-      p = parseTitle(await res.text());
-      if (p.error) return fail(res.ok ? p.error : `HTTP_${res.status}`);
-      break;
-    }
-  } catch (e) { return fail(e?.name === 'TimeoutError' ? 'TIMEOUT' : 'FETCH'); }
+    p = await hedged(async (signal) => {
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]) });
+      if (res.status >= 500) throw new Error(`HTTP_${res.status}`);
+      const r = parseTitle(await res.text());
+      return r.error && !res.ok ? { error: `HTTP_${res.status}` } : r;
+    }, { gapMs: 2000, max: 4 });
+  } catch (e) { return fail(/^HTTP_\d{3}$/.test(e?.message) ? e.message : e?.name === 'TimeoutError' ? 'TIMEOUT' : 'FETCH'); }
+  if (p.error) return fail(p.error);
   const out = { rows: p.rows.map(normalizeTitle), total: p.total };
   if (out.rows.length && kvReady()) { try { await kvSetEx(key, out, TTL_S); } catch (e) { /* 저장 못 해도 응답은 준다 */ } }
   if (!out.rows.length) return Response.json({ ok: true, ...out }, { headers: { 'Cache-Control': 'public, s-maxage=600' } });

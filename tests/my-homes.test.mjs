@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES } from '../lib/my-homes.js';
+import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, checkOf, editHome } from '../lib/my-homes.js';
 
 const near = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
 const region = {
@@ -70,4 +70,33 @@ test('가장 낮은 값: 2개 이상이고 서로 다를 때만', () => {
   assert.equal(lowest([3, null, 1]), 1);
   assert.equal(lowest([3, null]), null);
   assert.equal(lowest([2, 2]), null);
+});
+
+test('지번 확인 요약: 부속건물은 빼고 가장 오래된 동 기준, 근생 섞이면 주의', () => {
+  const rows = [
+    { main: true, approved: '20151102', purpose: '공동주택', purposeEtc: '다세대주택' },
+    { main: true, approved: '19920310', purpose: '공동주택', purposeEtc: '다세대주택, 제2종근린생활시설' },
+    { main: false, approved: '19700101', purpose: '창고', purposeEtc: null },
+  ];
+  assert.deepEqual(checkOf({ ok: true, state: 'in', permit: true }, { ok: true, rows }), { zone: 'in', permit: true, bld: 'ok', approved: '19920310', n: 2, warn: 'shop' });
+  assert.deepEqual(checkOf({ ok: false }, { ok: true, rows: [] }), { zone: '', permit: false, bld: 'none', approved: '', n: 0, warn: '' });
+  assert.deepEqual(checkOf(null, null), { zone: '', permit: false, bld: '', approved: '', n: 0, warn: '' }); // 못 받음 ≠ 없음
+  assert.equal(checkOf(null, { ok: true, rows: [{ main: true, approved: null, purpose: '제2종근린생활시설' }] }).warn, 'nothome');
+});
+
+test('지번·확인 결과도 저장했다 읽어도 그대로, 이상한 값은 버림', () => {
+  const check = { zone: 'out', permit: true, bld: 'ok', approved: '19920310', n: 1, warn: '' };
+  const h = { ...newHome('villa', '41131', 1), dong: '태평동', jibun: '3740-9', check };
+  assert.deepEqual(cleanHomes({ items: [h] }).items[0], h);
+  const bad = cleanHomes({ items: [{ ...h, jibun: 7, check: { zone: '<b>', bld: 'x', approved: '1', n: -1, warn: 3 } }] }).items[0];
+  assert.equal(bad.jibun, '');
+  assert.deepEqual(bad.check, { zone: '', permit: false, bld: '', approved: '', n: 0, warn: '' });
+  const old = { ...h }; delete old.jibun; delete old.check; // v339까지 저장한 매물
+  assert.deepEqual([cleanHomes({ items: [old] }).items[0].jibun, cleanHomes({ items: [old] }).items[0].check], ['', null]);
+});
+
+test('주소가 바뀌면 예전 확인 결과를 지운다', () => {
+  const h = { ...newHome('villa', '41131', 1), dong: '태평동', jibun: '3740-9', check: { zone: 'in' } };
+  assert.equal(editHome(h, { buy: '6' }).check.zone, 'in');
+  for (const p of [{ jibun: '1' }, { dong: '신흥동' }, { code: '41133' }]) assert.equal(editHome(h, p).check, null);
 });

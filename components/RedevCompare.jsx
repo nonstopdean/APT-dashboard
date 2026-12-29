@@ -96,6 +96,7 @@ export default function RedevCompare({ selected = [], styles }) {
   const inChips = codes.includes(code);
   const [more, setMore] = useState(0);
   const [pick, setPick] = useState(null); // 건축물대장을 볼 거래 { dong, jibun, n }
+  const [adding, setAdding] = useState(null); // 「내 매물 비교」에 담을 집 { n, code, dong, jibun, check }
   const pickCode = (c) => { setMore(0); setPick(null); setCode(c); };
   const [st, setSt] = useState({ loading: true, d: null });
   useEffect(() => {
@@ -200,9 +201,9 @@ export default function RedevCompare({ selected = [], styles }) {
 
       {d && <Calc key={code} d={d} styles={styles} />}
 
-      <MyHomes main={{ code, d, loading: st.loading }} styles={styles} />
+      <MyHomes main={{ code, d, loading: st.loading }} adding={adding} styles={styles} />
 
-      <BuildingCheck code={code} label={labelFor(code)} dongs={(d?.dongs || []).map((g) => g.dong)} newDongs={newDongs} pick={pick} styles={styles} />
+      <BuildingCheck code={code} label={labelFor(code)} dongs={(d?.dongs || []).map((g) => g.dong)} newDongs={newDongs} pick={pick} onAdd={(h) => setAdding({ ...h, n: Date.now() })} styles={styles} />
 
       {d && d.zones.length > 0 && (
         <div style={styles.card} className="ui-card" data-redev-zones="1">

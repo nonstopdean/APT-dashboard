@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
+import { checkOf } from '../lib/my-homes';
 import { lotOf, ageYears, isNotHome, hasShop } from '../lib/building';
 
 // v337: 지번을 넣으면 건축물대장 표제부로 준공·나이·구조·용도를 보여 준다. pick = 아래 거래 표에서 누른 { dong, jibun, n }.
@@ -36,7 +37,7 @@ function ZoneBox({ z, isNewDong }) {
 const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '');
 const day = (s) => `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`;
 
-export default function BuildingCheck({ code, label, dongs = [], newDongs = [], pick, styles }) {
+export default function BuildingCheck({ code, label, dongs = [], newDongs = [], pick, onAdd, styles }) {
   const [dong, setDong] = useState('');
   const [jibun, setJibun] = useState('');
   const [st, setSt] = useState(null); // { loading } | { err } | { rows, total, at }
@@ -50,11 +51,11 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
     if (!dn || !lotOf(j)) { setSt({ err: ERR.BAD_INPUT }); setZ(null); return; }
     setSt({ loading: true }); setZ({ loading: true });
     fetch(`/api/parcel-zone?code=${code}&dong=${encodeURIComponent(dn)}&jibun=${encodeURIComponent(j)}`).then((r) => r.json()).catch(() => null)
-      .then((d) => { if (my === seq.current) setZ(d?.ok ? { ...d, dong: dn } : d?.code === 'DONG_NOT_FOUND' ? null : { err: ZERR[d?.code] || '지금은 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.' }); });
+      .then((d) => { if (my === seq.current) setZ(d?.ok ? { ...d, dong: dn, jibun: j } : d?.code === 'DONG_NOT_FOUND' ? null : { err: ZERR[d?.code] || '지금은 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.' }); });
     fetch(`/api/building?code=${code}&dong=${encodeURIComponent(dn)}&jibun=${encodeURIComponent(j)}`).then((r) => r.json()).catch(() => null)
       .then((d) => {
         if (my !== seq.current) return;
-        setSt(d?.ok ? { rows: d.rows, total: d.total, at: `${dn} ${j}` } : { err: ERR[d?.code] || '건축물대장을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' });
+        setSt(d?.ok ? { ok: true, rows: d.rows, total: d.total, at: `${dn} ${j}`, dong: dn, jibun: j } : { err: ERR[d?.code] || '건축물대장을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.' });
       });
   };
   useEffect(() => { seq.current += 1; setSt(null); setZ(null); setDong(''); setJibun(''); }, [code]);
@@ -64,6 +65,8 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
     box.current?.scrollIntoView({ block: 'start' });
   }, [pick]);
 
+  // 둘 다 끝나고 하나라도 확인됐으면 「내 매물 비교」에 담을 수 있다(방금 확인한 지번 기준, 입력칸을 고쳐도 안 섞이게).
+  const seen = st?.loading || z?.loading ? null : st?.ok ? st : z?.ok ? z : null;
   const input = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', fontSize: 14, border: `1px solid ${PALETTE.border}`, borderRadius: 8, background: PALETTE.panel, color: PALETTE.textPrimary, marginTop: 3 };
   const lab = { fontSize: 12, color: PALETTE.textSecondary, minWidth: 0 };
   const main = (st?.rows || []).filter((r) => r.main);
@@ -112,6 +115,10 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
           })}
           {rows.length > 5 && <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: '8px 0 0' }}>이 지번에 건물이 {rows.length}동 있어서 5동만 보여 줘요.</p>}
         </div>
+      )}
+      {seen && onAdd && (
+        <button type="button" data-building-add="1" onClick={() => onAdd({ code, dong: seen.dong, jibun: seen.jibun, check: checkOf(z, st) })}
+          style={{ marginTop: 10, width: '100%', border: `1px solid ${PALETTE.accent}`, background: PALETTE.panel, color: PALETTE.accentDark, borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📝 이 집을 내 매물 비교에 담기</button>
       )}
       <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '10px 0 0', lineHeight: 1.6 }}>
         정비구역은 브이월드 토지이용계획에서 확인한 참고 자료예요. 경계만 닿은 땅은 구역 안으로 치지 않아요. 건물은 전체 대장이라 호수별 용도와 위반건축물 여부는 나오지 않아요. 계약 전에 정부24에서 그 호수의 건축물대장을 떼어 보세요. 오래됐다고 재개발이 되거나 입주권이 나오는 건 아니에요.

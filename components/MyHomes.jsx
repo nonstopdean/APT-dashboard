@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { REGION_GROUPS } from '../lib/regions';
-import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
+import { ageYears, lotOf } from '../lib/building';
+import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
 
 // v336: 재개발 vs 아파트 → "📝 내 매물 비교". 매물은 이 브라우저(localStorage)에만 저장한다.
 // main = 위에서 고른 지역의 { code, d, loading }. 매물이 다른 지역이면 그 지역 자료를 하나씩 차례로 받는다(브이월드를 몰아서 부르지 않게).
@@ -34,7 +35,7 @@ function Num({ label, unit, hint, value, onChange, k }) {
 }
 
 function Editor({ h, region, onChange, onRemove, onClose }) {
-  const set = (k) => (e) => onChange({ ...h, [k]: e.target.value });
+  const set = (k) => (e) => onChange(editHome(h, { [k]: e.target.value }));
   const num = ([k, label, unit, hint]) => <Num key={k} k={k} label={label} unit={unit} hint={hint} value={h[k]} onChange={set(k)} />;
   const land = Number(h.landAr);
   return (
@@ -55,6 +56,11 @@ function Editor({ h, region, onChange, onRemove, onClose }) {
             <datalist id={`myhome-dongs-${h.id}`}>{(region?.dongs || []).map((g) => <option key={g.dong} value={g.dong} />)}</datalist>
           </label>
         )}
+        {h.kind === 'villa' && (
+          <label style={{ fontSize: 12, color: PALETTE.textSecondary, minWidth: 0 }}>지번
+            <input value={h.jibun} maxLength={14} onChange={set('jibun')} placeholder="예: 3740-9" data-myhome-input="jibun" style={{ ...input, marginTop: 3 }} />
+          </label>
+        )}
         {FIELDS[h.kind].map(num)}
         {FIELDS.both.map(num)}
       </div>
@@ -73,12 +79,18 @@ function Editor({ h, region, onChange, onRemove, onClose }) {
   );
 }
 
-export default function MyHomes({ main, styles }) {
+const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '');
+
+export default function MyHomes({ main, adding, styles }) {
   const [st, setSt] = useState({ rate: '5', items: [] });
   const [openId, setOpenId] = useState(null);
   const [regions, setRegions] = useState({}); // 지역코드 → 응답 | { err: true }
   const [saveFail, setSaveFail] = useState(false);
+  const [checking, setChecking] = useState({}); // 매물 id → 지번 확인 중
+  const [note, setNote] = useState(null);
   const busy = useRef(false);
+  const latest = useRef(st); latest.current = st;
+  const box = useRef(null);
 
   useEffect(() => {
     try { setSt(cleanHomes(JSON.parse(localStorage.getItem(HOMES_KEY) || 'null'))); } catch (e) { /* 저장분 없이 시작 */ }
@@ -89,13 +101,37 @@ export default function MyHomes({ main, styles }) {
     try { localStorage.setItem(HOMES_KEY, JSON.stringify(next)); setSaveFail(false); } catch (e) { setSaveFail(true); }
   };
   const patch = (h) => save({ ...st, items: st.items.map((x) => (x.id === h.id ? h : x)) });
+  // 지번 확인(정비구역 + 건축물대장). 기다리는 동안 매물을 고치거나 지웠으면 결과를 버린다.
+  const check = async (h) => {
+    const q = `code=${h.code}&dong=${encodeURIComponent(h.dong.trim())}&jibun=${encodeURIComponent(h.jibun.trim())}`;
+    const get = (u) => fetch(`${u}?${q}`).then((r) => r.json()).catch(() => null);
+    setChecking((c) => ({ ...c, [h.id]: true }));
+    const [z, b] = await Promise.all([get('/api/parcel-zone'), get('/api/building')]);
+    setChecking((c) => ({ ...c, [h.id]: false }));
+    const now = latest.current;
+    save({ ...now, items: now.items.map((x) => (x.id === h.id && x.code === h.code && x.dong === h.dong && x.jibun === h.jibun ? { ...x, check: checkOf(z, b) } : x)) });
+  };
+  // 아래 지번 확인 칸에서 「담기」를 누른 집. 같은 지번이 이미 있으면 새로 만들지 않고 그 매물을 연다.
+  useEffect(() => {
+    if (!adding) return;
+    const { n, ...a } = adding;
+    const same = st.items.find((x) => x.kind === 'villa' && x.code === a.code && x.dong.trim() === a.dong && x.jibun.trim() === a.jibun);
+    box.current?.scrollIntoView({ block: 'start' });
+    if (!same && st.items.length >= MAX_HOMES) { setNote(`매물이 ${MAX_HOMES}개라 더 담을 수 없어요. 하나를 지운 뒤 다시 담아 주세요.`); return; }
+    const h = same ? { ...same, check: a.check } : { ...newHome('villa', a.code, `${n}`), ...a };
+    save({ ...st, items: same ? st.items.map((x) => (x.id === h.id ? h : x)) : [...st.items, h] });
+    setNote(same ? '이미 담아 둔 지번이라 그 매물을 열었어요.' : '담았어요. 매수가 등 아는 값을 넣어 주세요.');
+    setOpenId(h.id);
+  }, [adding]);
   const add = (kind) => {
+    setNote(null);
     const h = newHome(kind, main.code, `${Date.now()}`);
     save({ ...st, items: [...st.items, h] });
     setOpenId(h.id);
   };
   const remove = (h) => {
     if (!window.confirm('이 매물을 지울까요?')) return;
+    setNote(null);
     save({ ...st, items: st.items.filter((x) => x.id !== h.id) });
     setOpenId(null);
   };
@@ -124,6 +160,14 @@ export default function MyHomes({ main, styles }) {
   const best = (t, on) => (on ? <strong data-myhome-best="1" style={{ color: PALETTE.accentDark }}>{t}</strong> : t);
   const villas = homes.some((x) => x.h.kind === 'villa');
   const onlyVilla = (f) => (x) => (x.h.kind === 'villa' ? f(x) : muted('해당 없음'));
+  const canCheck = (h) => /^\d{5}$/.test(h.code) && h.dong.trim() && lotOf(h.jibun);
+  const askBtn = (x, t) => <button type="button" data-myhome-check={x.h.id} onClick={() => check(x.h)} style={{ ...pill(false), padding: '3px 10px', fontSize: 11 }}>{t}</button>;
+  const parcel = (x, f) => {
+    if (checking[x.h.id]) return muted('확인 중…');
+    if (!x.h.check) return canCheck(x.h) ? askBtn(x, '확인하기') : muted('동·지번 넣기');
+    return f(x.h.check) || <>{muted('확인 못 함')} {askBtn(x, '다시')}</>;
+  };
+  const red = (t) => <div style={{ color: '#B23A2E', fontWeight: 700, fontSize: 12 }}>{t}</div>;
   const ROWS = [
     ['cash', '처음 필요한 현금', (x) => best(fmtEok(x.r.cash), minCash != null && x.r.cash === minCash)],
     villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
@@ -144,6 +188,17 @@ export default function MyHomes({ main, styles }) {
       if (x.r.dongMed == null) return muted(`거래 부족(${x.r.dongN || 0}건)`);
       return <>{fmtMan(x.r.dongMed)} {muted(`(${x.r.dongN}건)`)}{x.r.landDiff != null && <div style={{ fontWeight: 800 }}>{Math.abs(x.r.landDiff) < 0.005 ? '시세와 같음' : `시세보다 ${pct(x.r.landDiff)}`}</div>}</>;
     })],
+    villas && ['zone', '정비구역', onlyVilla((x) => parcel(x, (c) => c.zone && <>
+      {c.zone === 'in' ? <strong>구역 안</strong> : c.zone === 'other' ? red('재개발과 다른 방식') : red('구역 표시 없음')}
+      {c.permit && <div style={{ fontSize: 11.5, color: PALETTE.textMuted }}>토지거래허가구역</div>}
+    </>))],
+    villas && ['age', '지은 지', onlyVilla((x) => parcel(x, (c) => {
+      if (c.bld === 'none') return muted('대장 없음');
+      if (!c.bld) return null;
+      const age = ageYears(c.approved, today());
+      return <>{age == null ? muted('준공일 기록 없음') : `${age}년`}{c.n > 1 && age != null && muted(` (${c.n}동 중 가장 오래된 동)`)}
+        {c.warn && red(c.warn === 'shop' ? '⚠️ 근린생활시설 섞임' : '⚠️ 주된 용도가 주택 아님')}</>;
+    }))],
     homes.some((x) => x.r.deposit > 0) && ['deposit', '돌려줄 전세 보증금', (x) => (x.r.deposit > 0 ? fmtEok(x.r.deposit) : muted('없음'))],
   ].filter(Boolean);
   const side = { position: 'sticky', left: 0, zIndex: 1, background: PALETTE.panel, textAlign: 'left', width: 92, minWidth: 92, whiteSpace: 'normal', wordBreak: 'keep-all', padding: '9px 8px 9px 0', fontSize: 12, fontWeight: 600, color: PALETTE.textSecondary, borderBottom: `1px solid ${PALETTE.border}`, verticalAlign: 'top' };
@@ -152,7 +207,7 @@ export default function MyHomes({ main, styles }) {
   const full = st.items.length >= MAX_HOMES;
 
   return (
-    <div style={styles.card} className="ui-card" data-myhomes="1">
+    <div ref={box} style={{ ...styles.card, scrollMarginTop: 70 }} className="ui-card" data-myhomes="1">
       <h3 style={{ ...styles.sectionTitle, fontSize: 14 }}>📝 내 매물 비교 ({st.items.length}/{MAX_HOMES})</h3>
       <p style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '0 0 10px', lineHeight: 1.6 }}>
         보고 있는 빌라와 아파트를 넣으면 드는 돈을 같은 기준으로 나란히 보여 줘요. 넣은 내용은 이 기기의 브라우저에만 저장돼요.
@@ -167,6 +222,7 @@ export default function MyHomes({ main, styles }) {
           </label>
         )}
       </div>
+      {note && <p data-myhome-note="1" style={{ fontSize: 12, color: PALETTE.accentDark, fontWeight: 700, margin: '8px 0 0' }}>{note}</p>}
       {saveFail && <p style={{ ...small, color: '#B23A2E' }}>이 브라우저에 저장하지 못했어요. 화면을 닫으면 넣은 내용이 사라져요.</p>}
       {open && <Editor key={open.h.id} h={open.h} region={open.region} onChange={patch} onRemove={() => remove(open.h)} onClose={() => setOpenId(null)} />}
       {homes.length > 0 && (
@@ -180,7 +236,7 @@ export default function MyHomes({ main, styles }) {
                     <th key={x.h.id} style={{ ...cell, overflowWrap: 'anywhere' }}>
                       <div style={{ fontWeight: 800 }}>{x.h.kind === 'villa' ? '🏚️' : '🏢'} {x.title}</div>
                       <div style={{ fontSize: 11, fontWeight: 500, color: PALETTE.textMuted }}>
-                        {x.h.code ? labelFor(x.h.code) : '지역 없음'}{x.h.kind === 'villa' && x.h.dong ? ` ${x.h.dong}` : ''}{x.h.kind === 'villa' ? ` → ${x.h.size === 'a59' ? 59 : 84}㎡` : x.h.area ? ` ${x.h.area}㎡` : ''}
+                        {x.h.code ? labelFor(x.h.code) : '지역 없음'}{x.h.kind === 'villa' && x.h.dong ? ` ${x.h.dong} ${x.h.jibun}`.trimEnd() : ''}{x.h.kind === 'villa' ? ` → ${x.h.size === 'a59' ? 59 : 84}㎡` : x.h.area ? ` ${x.h.area}㎡` : ''}
                       </div>
                       <button type="button" data-myhome-edit={x.h.id} onClick={() => setOpenId(openId === x.h.id ? null : x.h.id)} style={{ ...pill(openId === x.h.id), padding: '3px 10px', fontSize: 11, marginTop: 4 }}>고치기</button>
                     </th>
@@ -203,7 +259,7 @@ export default function MyHomes({ main, styles }) {
           <p style={small}>
             처음 필요한 현금 = 매수가 − 이어받을 보증금 − 대출 + 취득세·중개비 등. 다 합친 돈 = 매수가 + 취득세·중개비 등{villas ? ' + 분담금 + 이자(빌라만, 매수가 전액에 단순 이자)' : ''}. 파란 글씨는 가장 낮은 값이에요.
             평당은 공급면적으로 환산한 추정이고, 아파트의 나이·위치 차이는 반영하지 않아요. 신축 시세는 그 구에서 준공 10년 이내 아파트의 최근 거래 중간값이에요.
-            {villas && ' 양도세, 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요.'}
+            {villas && ' 양도세, 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
           </p>
         </>
       )}
