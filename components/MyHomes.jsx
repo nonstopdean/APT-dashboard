@@ -5,7 +5,7 @@ import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { REGION_GROUPS } from '../lib/regions';
 import { fetchBuilding } from '../lib/building-fetch';
-import { ageYears, lotOf } from '../lib/building';
+import { ageYears, lotOf, hoName } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
 import BuyCheck from './BuyCheck';
 import { shareOrCopy } from '../lib/copy-text';
@@ -282,7 +282,7 @@ export default function MyHomes({ main, adding, styles }) {
       if (!c.bld) return null;
       const age = ageYears(c.approved, today());
       return <>{age == null ? muted('준공일 기록 없음') : `${age}년`}{c.n > 1 && age != null && muted(` (${c.n}동 중 가장 오래된 동)`)}
-        {c.warn && red(c.warn === 'shop' ? '⚠️ 근린생활시설 섞임' : '⚠️ 주된 용도가 주택 아님')}</>;
+        {x.h.hosu?.kind === 'home' ? <div>{muted(`${hoName(x.h.hosu.ho)}: 주택`)}</div> : x.h.hosu?.kind === 'nothome' ? red(`⚠️ ${hoName(x.h.hosu.ho)}: 주택 아님`) : c.warn && red(c.warn === 'shop' ? '⚠️ 근린생활시설 섞임' : '⚠️ 주된 용도가 주택 아님')}</>;
     }))],
     homes.some((x) => x.r.deposit > 0) && ['deposit', '돌려줄 전세 보증금', (x) => (x.r.deposit > 0 ? fmtEok(x.r.deposit) : muted('없음'))],
   ].filter(Boolean);

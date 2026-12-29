@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { fetchBuilding } from '../lib/building-fetch';
+import UnitList from './UnitList';
 import { checkOf } from '../lib/my-homes';
 import { lotOf, ageYears, isNotHome, hasShop } from '../lib/building';
 
@@ -110,10 +111,11 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
                 {line('용도', use)}
                 {isNotHome(r.purpose) === true
                   ? warn('건물의 주된 용도가 주택이 아니에요. 새 아파트를 받을 자격이 있는지 구청과 시행자에게 꼭 확인하세요.')
-                  : hasShop(use) && warn('이 건물에는 근린생활시설(상가·사무소)로 허가받은 부분이 있어요. 사려는 호수가 주택인지 그 호수의 건축물대장으로 확인하세요.')}
+                  : hasShop(use) && warn('이 건물에는 근린생활시설(상가·사무소)로 허가받은 부분이 있어요. 사려는 호수가 주택인지 아래 「호수별 용도 보기」로 확인하세요.')}
               </div>
             );
           })}
+          {rows.length > 0 && <UnitList code={code} dong={st.dong} jibun={st.jibun} />}
           {rows.length > 5 && <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: '8px 0 0' }}>이 지번에 건물이 {rows.length}동 있어서 5동만 보여 줘요.</p>}
         </div>
       )}
@@ -122,7 +124,7 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
           style={{ marginTop: 10, width: '100%', border: `1px solid ${PALETTE.accent}`, background: PALETTE.panel, color: PALETTE.accentDark, borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📝 이 집을 내 매물 비교에 담기</button>
       )}
       <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '10px 0 0', lineHeight: 1.6 }}>
-        정비구역은 브이월드 토지이용계획에서 확인한 참고 자료예요. 경계만 닿은 땅은 구역 안으로 치지 않아요. 건물은 전체 대장이라 호수별 용도와 위반건축물 여부는 나오지 않아요. 계약 전에 정부24에서 그 호수의 건축물대장을 떼어 보세요. 오래됐다고 재개발이 되거나 입주권이 나오는 건 아니에요.
+        정비구역은 브이월드 토지이용계획에서 확인한 참고 자료예요. 경계만 닿은 땅은 구역 안으로 치지 않아요. 위반건축물 여부는 여기에 나오지 않아요. 계약 전에 정부24에서 그 호수의 건축물대장을 떼어 보세요. 오래됐다고 재개발이 되거나 입주권이 나오는 건 아니에요.
       </p>
     </div>
   );

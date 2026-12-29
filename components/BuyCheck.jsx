@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { buyChecks, askText, CHECK_AS_OF } from '../lib/buy-check';
+import { lotOf, hoName } from '../lib/building';
+import { pickUnit } from '../lib/my-homes';
+import UnitList from './UnitList';
 import { copyText } from '../lib/copy-text';
 
 // v349: 내 매물 비교의 빌라마다 「계약 전 확인할 것」. 체크는 매물과 함께 저장된다.
@@ -16,7 +19,7 @@ export default function BuyCheck({ h, title, regulated, onChange }) {
   const isDone = (x) => x.state === 'ok' || h.done.includes(x.id);
   const bad = list.filter((x) => x.state === 'bad').length;
   const n = list.filter(isDone).length;
-  const place = `${h.code ? labelFor(h.code) : ''} ${h.dong} ${h.jibun}`.replace(/\s+/g, ' ').trim() || title;
+  const place = `${h.code ? labelFor(h.code) : ''} ${h.dong} ${h.jibun} ${h.hosu ? hoName(h.hosu.ho) : ''}`.replace(/\s+/g, ' ').trim() || title;
   const text = askText(place, list, h.done);
   const toggle = (id) => onChange({ ...h, done: h.done.includes(id) ? h.done.filter((k) => k !== id) : [...h.done, id] });
   const copy = async () => {
@@ -43,6 +46,10 @@ export default function BuyCheck({ h, title, regulated, onChange }) {
                 {x.found && <div style={{ fontWeight: 700, color: x.state === 'bad' ? RED : PALETTE.accentDark }}>{x.found}</div>}
                 <div>{x.why}</div>
                 {x.id === 'base' && h.check?.approved && <div>이 건물의 준공일은 {h.check.approved.replace(/(\d{4})(\d\d)(\d\d)/, '$1.$2.$3')}이에요. 기준일과 비교해 보세요.</div>}
+                {x.id === 'use' && h.code && h.dong.trim() && lotOf(h.jibun) && (
+                  <UnitList code={h.code} dong={h.dong} jibun={h.jibun} picked={h.hosu}
+                    onPick={(u) => onChange(pickUnit(h, u))} />
+                )}
                 {x.id === 'stage' && !h.gone && (
                   <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                     {[['before', '인가 전'], ['after', '인가 뒤']].map(([k, l]) => <button key={k} type="button" data-buycheck-stage={k} aria-pressed={h.stage === k} onClick={() => onChange({ ...h, stage: h.stage === k ? '' : k })} style={btn(h.stage === k)}>{l}</button>)}
