@@ -7,6 +7,7 @@ import { isRegulatedByCode } from '../lib/regions';
 import {
   PALETTE, BLUE, LINE_COLORS, fmtPct, fmtArea, fmtManwon, fmtWon, calcAcquisitionTax, calcLoanEstimate, labelFor, slopeClass,
 } from '../lib/ui-helpers';
+import { isMetro } from '../lib/acq-tax';
 import FloatingWindow from './FloatingWindow';
 import DetailSections from './DetailSections';
 import ComplexTradePanel from './ComplexTradePanel';
@@ -310,7 +311,7 @@ export default function ComplexDetail({
   const bAcqCalc = !isRent && !isRatio && !isRone && aptSummary?.recentAvg != null && (() => {
           const price = calcPriceInput !== '' ? parseFloat(calcPriceInput) * 10000 : aptSummary.recentAvg;
           const tax = calcAcquisitionTax(price);
-          const loan = calcLoanEstimate(price, isRegulatedByCode(selectedApt.regionCode));
+          const loan = calcLoanEstimate(price, isRegulatedByCode(selectedApt.regionCode), isMetro(selectedApt.regionCode));
           return (
             <div style={{ background: PALETTE.panelAlt, borderRadius: 10, padding: 12, marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -336,9 +337,9 @@ export default function ComplexDetail({
                   <div style={{ fontSize: 10, color: PALETTE.textMuted }}>취득세율 약 {tax ? tax.rate.toFixed(2) : '-'}%</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>추정 대출 가능액 (LTV 기준)</div>
+                  <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>추정 대출 가능액 (무주택 기준)</div>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>{loan ? fmtManwon(loan.maxLoan) : '-'}</div>
-                  <div style={{ fontSize: 10, color: PALETTE.textMuted }}>LTV {loan ? Math.round(loan.ltv * 100) : '-'}% ({isRegulatedByCode(selectedApt.regionCode) ? '규제지역' : '비규제지역'})</div>
+                  <div style={{ fontSize: 10, color: PALETTE.textMuted }}>LTV {loan ? Math.round(loan.ltv * 100) : '-'}% ({isRegulatedByCode(selectedApt.regionCode) ? '규제지역' : '비규제지역'}){loan?.capped ? ' · 금액 상한 적용' : ''}</div>
                 </div>
               </div>
               <p style={{ fontSize: 9.5, color: PALETTE.textMuted, margin: '8px 0 0' }}>

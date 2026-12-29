@@ -7,6 +7,7 @@ import { REGION_GROUPS } from '../lib/regions';
 import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
+import { LOAN_AS_OF } from '../lib/loan-limit';
 import { GAIN_AS_OF } from '../lib/gain-tax';
 import { REG_AS_OF, regulationOf } from '../lib/regulation-status';
 import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
@@ -35,6 +36,7 @@ function placeOf(h) {
 const OWNED = [['', '직접 넣기'], ['0', '집 없음'], ['1', '1채'], ['2', '2채'], ['3', '3채 이상']];
 const LIVES = [['0', '안 살아요'], ['2', '2년'], ['5', '5년'], ['10', '10년 이상']];
 const GAIN = { free: '비과세(12억 이하)', loss: '남는 게 없어 세금 없음', over: '12억 넘는 몫만', full: '비과세 안 됨' };
+const LOAN_BY = { cap: '집값별 금액 상한', dsr: '소득(DSR)' };
 const taxText = (r) => (r.kind === 'land' ? '철거 뒤 땅 4.6%' : `${Number((r.rate * 100).toFixed(2))}%${r.kind === 'heavy' ? ' 중과' : ''}`);
 
 function Num({ label, unit, hint, value, onChange, k }) {
@@ -204,6 +206,16 @@ export default function MyHomes({ main, adding, styles }) {
         {t.kind === 'first' && x.r.deposit > 0 && red('세입자 계약이 1년 넘게 남았으면 감면을 돌려줄 수 있어요')}</>;
     }],
     ['cash', '처음 필요한 현금', (x) => best(fmtEok(x.r.cash), minCash != null && x.r.cash === minCash)],
+    auto && ['loan', '대출 한도(어림)', (x) => {
+      const l = x.r.loan;
+      if (!l) return muted(x.h.kind === 'villa' && x.h.gone ? '입주권은 은행에 문의' : x.place ? '매수가 넣기' : '지역 고르기');
+      const put = Math.floor(l.max / 100) / 100; // 억, 100만원 아래 버림
+      return <>{put > 0 ? fmtEok(put * 10000) : <strong style={{ color: '#B23A2E' }}>대출 안 나옴</strong>}
+        <div style={{ fontSize: 11.5, color: PALETTE.textMuted }}>{l.by === 'owned' ? '집이 있으면 금지' : LOAN_BY[l.by] || `집값의 ${Math.round(l.ltv * 100)}%${x.r.deposit > 0 ? ' − 보증금' : ''}`}</div>
+        {l.over && red('넣은 대출이 한도보다 많아요')}
+        {l.strict && put > 0 && x.r.deposit > 0 && red('6개월 안에 들어가 살아야 해서 세입자가 있으면 막힐 수 있어요')}
+        {put > 0 && Number(x.h.loan) !== put && <button type="button" data-myhome-useloan={x.h.id} onClick={() => patch({ ...x.h, loan: String(put) })} style={{ ...pill(false), padding: '3px 10px', fontSize: 11, marginTop: 4 }}>이 금액으로 넣기</button>}</>;
+    }],
     auto && st.broker && ['broker', '중개비(상한)', (x) => fmtMan(x.r.broker)],
     villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
     villas && ['extra', '나중에 낼 분담금', onlyVilla((x) => (x.r.extra < 0 ? `${fmtEok(-x.r.extra)} 돌려받음` : fmtEok(x.r.extra ?? NaN)))],
@@ -258,7 +270,7 @@ export default function MyHomes({ main, adding, styles }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" data-myhome-add="villa" disabled={full} onClick={() => add('villa')} style={{ ...pill(!full), opacity: full ? 0.5 : 1 }}>+ 빌라</button>
         <button type="button" data-myhome-add="apt" disabled={full} onClick={() => add('apt')} style={{ ...pill(!full), opacity: full ? 0.5 : 1 }}>+ 아파트</button>
-        {villas && (
+        {(villas || auto) && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: PALETTE.textSecondary }}>
             이자율(연)
             <input type="number" inputMode="decimal" min="0" step="any" value={st.rate} onChange={(e) => save({ ...st, rate: e.target.value })} data-myhome-input="rate" style={{ ...input, width: 64, padding: '6px 8px' }} />%
@@ -266,12 +278,22 @@ export default function MyHomes({ main, adding, styles }) {
         )}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 12, color: PALETTE.textSecondary }} data-myhome-buyer="1">
-        취득세 자동 계산 · 지금 우리 세대가 가진 집
+        취득세·대출 한도 자동 계산 · 지금 우리 세대가 가진 집
         {OWNED.map(([k, l]) => <button key={k} type="button" data-myhome-owned={k || 'off'} aria-pressed={st.owned === k} onClick={() => save({ ...st, owned: k })} style={pill(st.owned === k)}>{l}</button>)}
         {st.owned === '0' && <button type="button" data-myhome-first="1" aria-pressed={st.first} onClick={() => save({ ...st, first: !st.first })} style={pill(st.first)}>생애최초</button>}
         {st.owned === '1' && <button type="button" data-myhome-temp="1" aria-pressed={st.temp} onClick={() => save({ ...st, temp: !st.temp })} style={pill(st.temp)}>지금 집은 곧 팔 예정(일시적 2주택)</button>}
         {st.owned && <button type="button" data-myhome-broker="1" aria-pressed={st.broker} onClick={() => save({ ...st, broker: !st.broker })} style={pill(st.broker)}>중개비도 자동</button>}
       </div>
+      {auto && homes.length > 0 && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 12, color: PALETTE.textSecondary }} data-myhome-dsr="1">
+          {[['income', '연소득(세전)', '예: 6000'], ['debt', '다른 대출 1년 상환액', '없으면 빈칸']].map(([k, l, p]) => (
+            <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{l}
+              <input type="number" inputMode="decimal" min="0" step="any" value={st[k]} placeholder={p} onChange={(e) => save({ ...st, [k]: e.target.value })} data-myhome-input={k} style={{ ...input, width: 104, padding: '6px 8px' }} />만원
+            </label>
+          ))}
+          {!(Number(st.income) > 0) && <span data-myhome-noincome="1">소득을 넣으면 갚을 능력(DSR)까지 봐서 한도를 계산해요.</span>}
+        </div>
+      )}
       {homes.length > 0 && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 12, color: PALETTE.textSecondary }} data-myhome-sellplan="1">
           {!selling ? '양도세 어림 계산은 「고치기」에서 「나중에 팔 값」을 넣으면 나와요.' : <>
@@ -322,6 +344,14 @@ export default function MyHomes({ main, adding, styles }) {
             평당은 공급면적으로 환산한 추정이고, 아파트의 나이·위치 차이는 반영하지 않아요. 신축 시세는 그 구에서 준공 10년 이내 아파트의 최근 거래 중간값이에요.
             {villas && ' 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
           </p>
+          {auto && (
+            <p style={small} data-myhome-loannote="1">
+              대출 한도는 {LOAN_AS_OF}에 확인한 은행 규정과 정부 발표로 낸 어림값이에요. 무주택은 규제지역 집값의 40%, 그 밖은 70%이고 생애최초는 70%(지방 80%)예요. 수도권·규제지역은 집값 15억까지 6억, 25억까지 4억, 그 위는 2억이 상한이에요.
+              수도권·규제지역에서 대출을 받으면 6개월 안에 들어가 살아야 하고, 집이 있으면 6개월 안에 판다고 약속해야 나와요(일시적 2주택 세금 기한보다 짧아요).
+              {Number(st.income) > 0 && ' 소득 쪽 한도는 30년 원리금균등, 위에 넣은 이자율에 스트레스 금리(수도권·규제지역 3%, 지방 0.75%)를 더해 1년 상환액이 소득의 40%를 넘지 않게 계산했어요. 고정금리 상품은 조금 더 나올 수 있어요.'}
+              은행은 매수가가 아니라 직접 매긴 집값으로 계산해서 빌라는 더 적게 나오기 쉽고, 세입자가 들어올 수 있는 방 몫을 빼기도 해요. 은행마다 그달 한도도 달라요. 디딤돌·보금자리론 같은 정책대출은 넣지 않았어요. 계약 전에 은행에서 꼭 확인하세요.
+            </p>
+          )}
           {selling && (
             <p style={small} data-myhome-gainnote="1">
               양도세는 {GAIN_AS_OF}에 확인한 법으로 낸 어림값이에요. 3년 이상 갖고 있다가 2029년 이후에 판다고 보고, 지방소득세 10%를 더했어요. 조정대상지역인지는 살 때와 팔 때가 같다고 봤어요.

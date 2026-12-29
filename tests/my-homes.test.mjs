@@ -56,8 +56,8 @@ test('아파트: 59㎡ 7억(대출 2억) → 현금 5억, 공급 25평 평당 2,
 });
 
 test('저장분 정리: 6개까지, 이상한 값은 빈칸, 중복·모르는 종류는 버림', () => {
-  assert.deepEqual(cleanHomes(null), { rate: '5', owned: '', first: false, temp: false, broker: false, sellCnt: '1', live: '2', items: [] });
-  assert.deepEqual(cleanHomes({ items: 'x', rate: '-1' }), { rate: '', owned: '', first: false, temp: false, broker: false, sellCnt: '1', live: '2', items: [] });
+  assert.deepEqual(cleanHomes(null), { rate: '5', owned: '', first: false, temp: false, broker: false, income: '', debt: '', sellCnt: '1', live: '2', items: [] });
+  assert.deepEqual(cleanHomes({ items: 'x', rate: '-1' }), { rate: '', owned: '', first: false, temp: false, broker: false, income: '', debt: '', sellCnt: '1', live: '2', items: [] });
   const c = cleanHomes({ rate: '4.2', items: [{ ...villa, buy: '-3', right: 'abc', code: '11', name: 5 }, villa, { id: 9, kind: 'land' }, null] });
   assert.equal(c.rate, '4.2');
   assert.equal(c.items.length, 1);
@@ -99,4 +99,18 @@ test('주소가 바뀌면 예전 확인 결과를 지운다', () => {
   const h = { ...newHome('villa', '41131', 1), dong: '태평동', jibun: '3740-9', check: { zone: 'in' } };
   assert.equal(editHome(h, { buy: '6' }).check.zone, 'in');
   for (const p of [{ jibun: '1' }, { dong: '신흥동' }, { code: '41133' }]) assert.equal(editHome(h, p).check, null);
+});
+
+test('대출 한도: 집 수를 고르면 나오고, 넣은 대출이 넘으면 표시(v347)', () => {
+  const place = { metro: true, adjusted: true };
+  const h = { ...newHome('villa', '41131', 'z'), buy: '5', area: '45' };
+  const ev = (x, b = {}) => evalHome({ ...h, ...x }, { rate: '5', buyer: { owned: '0', ...b }, place }).loan;
+  assert.equal(evalHome(h, { rate: '5', buyer: { owned: '' }, place }).loan, null);
+  assert.equal(ev({}).max, 20000);
+  assert.equal(ev({ loan: '2' }).over, false);
+  assert.equal(ev({ loan: '2.1' }).over, true);
+  assert.equal(ev({ deposit: '1' }).max, 10000);
+  assert.equal(ev({}, { owned: '1' }).by, 'owned');
+  assert.equal(Math.round(ev({}, { first: true, income: '6000' }).max), 27257); // 70% 3.5억보다 소득 한도가 작음
+  assert.equal(ev({ gone: true }), null);
 });
