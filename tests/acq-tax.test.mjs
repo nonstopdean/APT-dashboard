@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acqTax, baseRate, isMetro } from '../lib/acq-tax.js';
+import { acqTax, baseRate, isMetro, moveInTax, brokerFee } from '../lib/acq-tax.js';
 import { cleanHomes, evalHome, newHome } from '../lib/my-homes.js';
 
 const t = (o) => acqTax({ area: 45, apt: false, owned: 0, metro: true, adjusted: true, ...o });
@@ -50,4 +50,24 @@ test('저장분: 예전 저장분은 자동 계산 꺼짐, 이상한 값은 버�
   assert.equal(cleanHomes({ items: [] }).owned, '');
   const c = cleanHomes({ owned: '1', temp: true, first: 'x', items: [{ id: 'a', kind: 'villa', gone: true, adj: 'n' }, { id: 'b', kind: 'apt', gone: true, adj: '?' }] });
   assert.deepEqual([c.owned, c.temp, c.first, c.items[0].gone, c.items[0].adj, c.items[1].gone, c.items[1].adj], ['1', true, false, true, 'n', false, '']);
+});
+
+test('중개비 상한 + 부가세: 구간 경계와 한도액', () => {
+  const want = [[4000, 26.4], [10000, 55], [19000, 88], [20000, 88], [50000, 220], [90000, 495], [100000, 550], [120000, 792], [150000, 1155]];
+  want.forEach(([p, v]) => assert.ok(Math.abs(brokerFee(p) - v) < 0.01, `${p}: ${brokerFee(p)} ≠ ${v}`));
+  assert.equal(brokerFee(NaN), null);
+});
+
+test('입주 때 취득세는 다 합친 돈에만, 중개비는 현금에도 더한다', () => {
+  assert.ok(Math.abs(moveInTax(40000) - 1184) < 0.01);
+  assert.equal(moveInTax(NaN), null);
+  const h = { ...newHome('villa', '41131', 1), buy: '5', right: '2', unit: '6', years: '0', deposit: '1', area: '45', build: '4' };
+  const place = { metro: true, adjusted: true };
+  const r = evalHome(h, { rate: '5', buyer: { owned: '0', broker: true }, place });
+  assert.deepEqual([r.broker, r.later, r.cash, r.total].map(Math.round), [220, 1184, 40770, 91954]); // 4억+550+220, 9억+770+1184
+  const no = evalHome({ ...h, build: '' }, { rate: '5', buyer: { owned: '0' }, place });
+  assert.deepEqual([no.broker, no.later, Math.round(no.total)], [null, null, 90550]);
+  const off = evalHome(h, { rate: '5', buyer: { owned: '', broker: true }, place }); // 취득세를 직접 넣을 때는 둘 다 손대지 않는다
+  assert.deepEqual([off.broker, off.later, off.total], [null, null, 90000]);
+  assert.equal(evalHome({ ...h, kind: 'apt', area: '84' }, { rate: '5', buyer: { owned: '0' }, place }).later, null);
 });
