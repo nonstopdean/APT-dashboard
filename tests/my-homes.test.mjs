@@ -56,8 +56,8 @@ test('아파트: 59㎡ 7억(대출 2억) → 현금 5억, 공급 25평 평당 2,
 });
 
 test('저장분 정리: 6개까지, 이상한 값은 빈칸, 중복·모르는 종류는 버림', () => {
-  assert.deepEqual(cleanHomes(null), { rate: '5', items: [] });
-  assert.deepEqual(cleanHomes({ items: 'x', rate: '-1' }), { rate: '', items: [] });
+  assert.deepEqual(cleanHomes(null), { rate: '5', owned: '', first: false, temp: false, items: [] });
+  assert.deepEqual(cleanHomes({ items: 'x', rate: '-1' }), { rate: '', owned: '', first: false, temp: false, items: [] });
   const c = cleanHomes({ rate: '4.2', items: [{ ...villa, buy: '-3', right: 'abc', code: '11', name: 5 }, villa, { id: 9, kind: 'land' }, null] });
   assert.equal(c.rate, '4.2');
   assert.equal(c.items.length, 1);

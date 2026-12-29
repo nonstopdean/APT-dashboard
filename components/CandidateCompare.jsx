@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { CANDIDATES, CANDIDATE_GROUPS, SORTS, candidateRow, sortRows } from '../lib/candidates';
+import { REG_AS_OF } from '../lib/regulation-status';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 
 // v318: 시장분석 "후보 비교" — 매수 후보 지역(lib/candidates.js)을 한 표로. 지역마다 /api/region-brief를 받아(동시 3개,
@@ -156,7 +157,7 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
         <div>· 후보는 수도권·부산에서 비교용으로 고른 지역이고 추천이 아니에요. 지역 이름에 마우스를 올리면 고른 이유, 누르면 그 지역 리포트가 열려요.</div>
         <div>· 주간·연속·13주·1년 = 한국부동산원 주간 매매가격지수(표본 시세). 평균 매매가 = 부동산원 월간. 거래·평당가·신고가·84형 = 국토부 실거래(직거래·해제 제외).</div>
         <div>· 신고가는 최근 1년 안 최고가를 넘은 거래예요(역대 최고 아님). 오르는 동네일수록 높게 나와요. 84형은 6개월 거래 3건 미만이면 비워요.</div>
-        <div>· 규제는 손으로 정리한 자료(2026.12.11 기준)예요. 서울·경기 12곳 토지거래허가는 2026.12.31 만료 예정이라 연장 발표 뒤 바뀔 수 있어요. "조정대상지역 아닌 곳"은 비거주 1주택 비과세의 첫 조건일 뿐, 다른 요건은 세무사 확인이 필요해요.</div>
+        <div>· 규제는 손으로 정리한 자료({REG_AS_OF} 기준, 언론 보도로 확인)예요. 서울·경기 12곳 토지거래허가는 2027.6.30까지 연장됐고, 동탄·기흥·구리는 2026.7.1부터 규제지역이에요. "조정대상지역 아닌 곳"은 비거주 1주택 비과세의 첫 조건일 뿐, 다른 요건은 세무사 확인이 필요해요.</div>
         <div>· 흐름 = 주간 상승/하락 × 거래량 ±10% 기준 단순 규칙(예: 오르는데 거래가 줄면 "상승 둔화"). 재개발 칸은 이 사이트에 정리된 구역 수라 지금은 성남만 채워져 있어요.</div>
         <div>· 굵은 밑줄 = 지금 보이는 줄 중 가장 높은 값.</div>
       </div>

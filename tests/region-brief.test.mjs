@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matchWeekly, newHighs, windowCompare, topComplexes, ymAdd, median, briefLines } from '../lib/region-brief.js';
+import { isRegulatedByCode } from '../lib/regions.js';
 import { regulationOf } from '../lib/regulation-status.js';
 import { zonesOf, REDEV_STAGES } from '../lib/redev-zones.js';
 
@@ -97,9 +98,11 @@ test('regulationOf·zonesOf', () => {
   const sj = regulationOf('경기도', '성남시 수정구');
   assert.equal(sj.adjusted, true);
   assert.equal(sj.speculative, true);
-  assert.equal(sj.landPermit.until, '2026.12.31');
+  assert.equal(sj.landPermit.until, '2027.6.30');
   const dt = regulationOf('경기도', '화성시 동탄구');
-  assert.equal(dt.adjusted, false);
+  assert.equal(dt.adjusted, true); // 2026.7.1부터
+  assert.deepEqual(['용인시 기흥구', '구리시', '용인시 처인구', '군포시'].map((n) => regulationOf('경기도', n).adjusted), [true, true, false, false]);
+  assert.deepEqual(['41597', '41310', '41131', '11710', '41410', '26440'].map(isRegulatedByCode), [true, true, true, true, false, false]);
   assert.equal(dt.landPermit.until, '2027.12.31');
   const bs = regulationOf('부산광역시', '강서구');
   assert.equal(bs.adjusted, false);
@@ -128,7 +131,7 @@ test('briefLines: 숫자를 그대로 문장으로', () => {
   // 111324 / 110364 − 1 = 0.8698…% → +0.87%
   assert.equal(lines[2], '[부동산원 월간] 평균 매매가 11.13억(2026.10), 전월 대비 +0.87%.');
   assert.equal(lines[3], '[국토부 실거래] 2026.08~2026.10 매매 600건, 직전 3개월 대비 -25.0%. 평당가 중간값 6,000만(직전 3개월 대비 +1.2%).');
-  assert.ok(lines.some((l) => l.startsWith('[규제] 조정대상지역 · 투기과열지구 · 토지거래허가(~2026.12.31)')));
+  assert.ok(lines.some((l) => l.startsWith('[규제] 조정대상지역 · 투기과열지구 · 토지거래허가(~2027.6.30)')));
   assert.ok(lines.some((l) => l.startsWith('[재개발] 정리된 구역 5곳')));
   // 주간 상승 + 거래 −25% → "가격은 오르지만 거래가 줄어"
   assert.ok(lines[lines.length - 1].startsWith('해석: 가격은 오르지만 거래가 줄어'));

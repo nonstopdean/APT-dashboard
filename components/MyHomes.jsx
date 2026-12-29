@@ -6,6 +6,8 @@ import { fmtEok, fmtMan } from '../lib/region-brief';
 import { REGION_GROUPS } from '../lib/regions';
 import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf } from '../lib/building';
+import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
+import { REG_AS_OF, regulationOf } from '../lib/regulation-status';
 import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
 
 // v336: 재개발 vs 아파트 → "📝 내 매물 비교". 매물은 이 브라우저(localStorage)에만 저장한다.
@@ -16,12 +18,21 @@ const REGIONS = REGION_GROUPS.map((g) => ({ sido: g.sido, items: g.items.filter(
 
 const FIELDS = {
   villa: [
-    ['buy', '매수가', '억', '예: 6'], ['landAr', '대지지분', '㎡', '등기부 대지권'], ['right', '권리가액', '억', '안내문 금액'],
+    ['buy', '매수가', '억', '예: 6'], ['area', '전용면적', '㎡', '예: 45'], ['landAr', '대지지분', '㎡', '등기부 대지권'], ['right', '권리가액', '억', '안내문 금액'],
     ['unit', '조합원 분양가', '억', '안내문 금액'], ['years', '입주까지', '년', ''],
   ],
   apt: [['buy', '매수가', '억', '예: 9'], ['area', '전용면적', '㎡', '예: 59']],
   both: [['deposit', '이어받을 전세 보증금', '억', '없으면 빈칸'], ['loan', '대출', '억', '없으면 빈칸'], ['fee', '취득세·중개비 등', '억', '예: 0.1']],
 };
+// 지역코드 → 취득세에 필요한 것. 조정대상지역은 손으로 관리하는 목록(lib/regulation-status.js)이라 매물마다 바꿀 수 있게 한다.
+function placeOf(h) {
+  const g = REGIONS.find((x) => x.items.some((it) => it.code === h.code));
+  if (!g) return null;
+  const auto = regulationOf(g.sido, g.items.find((it) => it.code === h.code).name).adjusted;
+  return { metro: isMetro(h.code), adjusted: h.adj ? h.adj === 'y' : auto };
+}
+const OWNED = [['', '직접 넣기'], ['0', '집 없음'], ['1', '1채'], ['2', '2채'], ['3', '3채 이상']];
+const taxText = (r) => (r.kind === 'land' ? '철거 뒤 땅 4.6%' : `${Number((r.rate * 100).toFixed(2))}%${r.kind === 'heavy' ? ' 중과' : ''}`);
 
 function Num({ label, unit, hint, value, onChange, k }) {
   return (
@@ -35,9 +46,9 @@ function Num({ label, unit, hint, value, onChange, k }) {
   );
 }
 
-function Editor({ h, region, onChange, onRemove, onClose }) {
+function Editor({ h, region, auto, onChange, onRemove, onClose }) {
   const set = (k) => (e) => onChange(editHome(h, { [k]: e.target.value }));
-  const num = ([k, label, unit, hint]) => <Num key={k} k={k} label={label} unit={unit} hint={hint} value={h[k]} onChange={set(k)} />;
+  const num = ([k, label, unit, hint]) => <Num key={k} k={k} label={k === 'fee' && auto ? '중개비 등(취득세 빼고)' : label} unit={unit} hint={hint} value={h[k]} onChange={set(k)} />;
   const land = Number(h.landAr);
   return (
     <div data-myhome-editor={h.kind} style={{ border: `1px solid ${PALETTE.accent}`, borderRadius: 10, padding: 12, margin: '10px 0' }}>
@@ -72,6 +83,13 @@ function Editor({ h, region, onChange, onRemove, onClose }) {
           {land > 0 && <span>· 대지지분 {(land / 3.305785).toFixed(1)}평</span>}
         </div>
       )}
+      {auto && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 10, fontSize: 12, color: PALETTE.textSecondary }}>
+          취득세: 조정대상지역
+          {[['', '자동'], ['y', '맞음'], ['n', '아님']].map(([k, l]) => <button key={k} type="button" data-myhome-adj={k || 'auto'} onClick={() => onChange({ ...h, adj: k })} style={pill(h.adj === k)}>{l}</button>)}
+          {h.kind === 'villa' && <button type="button" data-myhome-gone="1" aria-pressed={h.gone} onClick={() => onChange({ ...h, gone: !h.gone })} style={pill(h.gone)}>이미 철거됨(입주권)</button>}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button type="button" data-myhome-close="1" onClick={onClose} style={pill(true)}>입력 끝</button>
         <button type="button" data-myhome-remove="1" onClick={onRemove} style={{ ...pill(false), color: '#B23A2E' }}>이 매물 지우기</button>
@@ -83,7 +101,7 @@ function Editor({ h, region, onChange, onRemove, onClose }) {
 const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '');
 
 export default function MyHomes({ main, adding, styles }) {
-  const [st, setSt] = useState({ rate: '5', items: [] });
+  const [st, setSt] = useState(() => cleanHomes(null));
   const [openId, setOpenId] = useState(null);
   const [regions, setRegions] = useState({}); // 지역코드 → 응답 | { err: true }
   const [saveFail, setSaveFail] = useState(false);
@@ -149,7 +167,8 @@ export default function MyHomes({ main, adding, styles }) {
 
   const homes = st.items.map((h, i) => {
     const region = regions[h.code];
-    return { h, region, r: evalHome(h, { rate: st.rate, region }), title: h.name.trim() || `${h.kind === 'villa' ? '빌라' : '아파트'} ${i + 1}` };
+    const place = placeOf(h);
+    return { h, region, place, r: evalHome(h, { rate: st.rate, region, buyer: st, place }), title: h.name.trim() || `${h.kind === 'villa' ? '빌라' : '아파트'} ${i + 1}` };
   });
   const open = homes.find((x) => x.h.id === openId);
   const minCash = lowest(homes.map((x) => x.r.cash));
@@ -168,7 +187,16 @@ export default function MyHomes({ main, adding, styles }) {
     return f(x.h.check) || <>{muted('확인 못 함')} {askBtn(x, '다시')}</>;
   };
   const red = (t) => <div style={{ color: '#B23A2E', fontWeight: 700, fontSize: 12 }}>{t}</div>;
+  const auto = !!st.owned;
   const ROWS = [
+    auto && ['tax', '취득세', (x) => {
+      const t = x.r.tax;
+      if (!t) return muted(x.place ? '매수가 넣기' : '지역 고르기');
+      return <>{fmtMan(t.total)}
+        <div style={{ fontSize: 11.5, color: t.kind === 'heavy' ? '#B23A2E' : PALETTE.textMuted, fontWeight: t.kind === 'heavy' ? 700 : 500 }}>{taxText(t)}{t.cut > 0 && ` · 생애최초 ${fmtMan(t.cut)} 감면`}</div>
+        {t.kind !== 'land' && <div style={{ fontSize: 11.5, color: PALETTE.textMuted }}>{x.place.adjusted ? '조정대상지역' : '조정대상지역 아님'}</div>}
+        {t.kind === 'first' && x.r.deposit > 0 && red('세입자 계약이 1년 넘게 남았으면 감면을 돌려줄 수 있어요')}</>;
+    }],
     ['cash', '처음 필요한 현금', (x) => best(fmtEok(x.r.cash), minCash != null && x.r.cash === minCash)],
     villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
     villas && ['extra', '나중에 낼 분담금', onlyVilla((x) => (x.r.extra < 0 ? `${fmtEok(-x.r.extra)} 돌려받음` : fmtEok(x.r.extra ?? NaN)))],
@@ -222,9 +250,16 @@ export default function MyHomes({ main, adding, styles }) {
           </label>
         )}
       </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 12, color: PALETTE.textSecondary }} data-myhome-buyer="1">
+        취득세 자동 계산 · 지금 우리 세대가 가진 집
+        {OWNED.map(([k, l]) => <button key={k} type="button" data-myhome-owned={k || 'off'} aria-pressed={st.owned === k} onClick={() => save({ ...st, owned: k })} style={pill(st.owned === k)}>{l}</button>)}
+        {st.owned === '0' && <button type="button" data-myhome-first="1" aria-pressed={st.first} onClick={() => save({ ...st, first: !st.first })} style={pill(st.first)}>생애최초</button>}
+        {st.owned === '1' && <button type="button" data-myhome-temp="1" aria-pressed={st.temp} onClick={() => save({ ...st, temp: !st.temp })} style={pill(st.temp)}>지금 집은 곧 팔 예정(일시적 2주택)</button>}
+      </div>
+      {auto && homes.some((x) => Number(x.h.fee) > 0) && <p data-myhome-double="1" style={{ fontSize: 12, color: '#B23A2E', margin: '8px 0 0' }}>직접 넣은 「중개비 등」 칸에 취득세가 들어 있으면 빼 주세요. 두 번 더해져요.</p>}
       {note && <p data-myhome-note="1" style={{ fontSize: 12, color: PALETTE.accentDark, fontWeight: 700, margin: '8px 0 0' }}>{note}</p>}
       {saveFail && <p style={{ ...small, color: '#B23A2E' }}>이 브라우저에 저장하지 못했어요. 화면을 닫으면 넣은 내용이 사라져요.</p>}
-      {open && <Editor key={open.h.id} h={open.h} region={open.region} onChange={patch} onRemove={() => remove(open.h)} onClose={() => setOpenId(null)} />}
+      {open && <Editor key={open.h.id} auto={auto} h={open.h} region={open.region} onChange={patch} onRemove={() => remove(open.h)} onClose={() => setOpenId(null)} />}
       {homes.length > 0 && (
         <>
           <div style={{ overflowX: 'auto', marginTop: 10 }}>
@@ -261,6 +296,13 @@ export default function MyHomes({ main, adding, styles }) {
             평당은 공급면적으로 환산한 추정이고, 아파트의 나이·위치 차이는 반영하지 않아요. 신축 시세는 그 구에서 준공 10년 이내 아파트의 최근 거래 중간값이에요.
             {villas && ' 양도세, 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
           </p>
+          {auto && (
+            <p style={small} data-myhome-taxnote="1">
+              취득세는 {TAX_AS_OF}에 확인한 법으로 낸 어림값이고 지방교육세와 85㎡ 초과분 농어촌특별세를 더했어요. 조정대상지역은 {REG_AS_OF} 기준이라 바뀌었으면 「고치기」에서 바꿔 주세요.
+              가진 집에는 입주권·분양권도 들어가요. 생애최초는 산 집에 직접 살아야 하고, 3년 안에 팔거나 세를 주면 감면받은 돈을 돌려줘요. 일시적 2주택은 3년(두 집 다 조정대상지역이면 2년) 안에 한 집을 팔아야 해요.
+              {villas && ' 신축 소형 빌라나 임대 등록처럼 집 수에서 빼 주는 예외와, 새 아파트가 다 지어졌을 때 내는 취득세는 넣지 않았어요.'} 계약 전에 구청 세무과에 확인하세요.
+            </p>
+          )}
         </>
       )}
     </div>
