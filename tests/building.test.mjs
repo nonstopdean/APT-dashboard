@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lotOf, parseTitle, normalizeTitle, ageYears, isNotHome, hasShop } from '../lib/building.js';
+import { lotOf, parseTitle, normalizeTitle, ageYears, isNotHome, hasShop, unitsOf } from '../lib/building.js';
 
 const wrap = (items, resultCode = '00') => JSON.stringify({ response: { header: { resultCode }, body: { items, totalCount: 1 } } });
 
@@ -40,4 +40,13 @@ test('주택이 아닌 용도', () => {
   assert.equal(isNotHome(''), null);
   assert.equal(hasShop('공동주택 · 제2종근린생활시설(사무소),공동주택(다세대주택)'), true);
   assert.equal(hasShop('공동주택 · 다세대 주택'), false);
+});
+
+test('호수별 용도: 전유만, 같은 호수는 합치고, 근생이 섞이면 주택 아님', () => {
+  const r = (hoNm, gb, use, area, etc = '') => ({ hoNm, exposPubuseGbCd: gb, mainPurpsCdNm: use, etcPurps: etc, area, flrNoNm: '2층', dongNm: ' ' });
+  assert.deepEqual(unitsOf([
+    r('201호', '1', '다세대주택', 40.1), r('201호', '2', '계단실', 5), r('102호', '1', '제2종근린생활시설', '30', '사무소'),
+    r('201호', '1', '다세대주택', 2.25), r('B01호', '1', '', 20), r('', '1', '다세대주택', 9), r('301호', 1, '다세대주택', 40, '일부 근린생활시설'),
+  ]).map((u) => [u.ho, u.area, u.kind]), [['B01호', 20, ''], ['102호', 30, 'nothome'], ['201호', 42.35, 'home'], ['301호', 40, 'nothome']]);
+  assert.deepEqual(unitsOf(undefined), []);
 });
