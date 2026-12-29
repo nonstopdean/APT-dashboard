@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { fetchBuilding } from '../lib/building-fetch';
+import LotTrades from './LotTrades';
 import UnitList from './UnitList';
 import { checkOf } from '../lib/my-homes';
 import { lotOf, ageYears, isNotHome, hasShop } from '../lib/building';
@@ -116,6 +117,7 @@ export default function BuildingCheck({ code, label, dongs = [], newDongs = [], 
             );
           })}
           {rows.length > 0 && <UnitList code={code} dong={st.dong} jibun={st.jibun} />}
+          <LotTrades code={code} dong={st.dong} jibun={st.jibun} />
           {rows.length > 5 && <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: '8px 0 0' }}>이 지번에 건물이 {rows.length}동 있어서 5동만 보여 줘요.</p>}
         </div>
       )}

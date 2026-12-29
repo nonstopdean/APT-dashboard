@@ -5,6 +5,7 @@ import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { buyChecks, askText, CHECK_AS_OF } from '../lib/buy-check';
 import { lotOf, hoName } from '../lib/building';
 import { pickUnit } from '../lib/my-homes';
+import LotTrades from './LotTrades';
 import UnitList from './UnitList';
 import { copyText } from '../lib/copy-text';
 
@@ -38,6 +39,11 @@ export default function BuyCheck({ h, title, regulated, onChange }) {
       {open && (
         <div style={{ padding: '0 12px 12px' }}>
           <p style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '0 0 6px', lineHeight: 1.6 }}>재개발 빌라는 사고도 새 아파트를 못 받고 돈으로 보상받는 경우가 있어요. 확인한 것을 눌러 표시하세요.</p>
+          {h.code && h.dong.trim() && lotOf(h.jibun) && (
+            <div style={{ paddingBottom: 12 }}>
+              <LotTrades code={h.code} dong={h.dong} jibun={h.jibun} area={h.area} buy={Number(h.buy) * 10000} landAr={h.landAr} onLand={(v) => onChange({ ...h, landAr: String(v) })} />
+            </div>
+          )}
           {list.map((x) => (
             <div key={x.id} data-buycheck-item={x.id} data-state={x.state} style={{ display: 'flex', gap: 10, padding: '10px 0', borderTop: `1px solid ${PALETTE.border}` }}>
               <input type="checkbox" id={`bc-${h.id}-${x.id}`} checked={isDone(x)} disabled={x.state === 'ok'} onChange={() => toggle(x.id)} style={{ width: 18, height: 18, flex: 'none', marginTop: 1 }} />
