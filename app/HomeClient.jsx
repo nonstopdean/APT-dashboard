@@ -735,6 +735,13 @@ export default function HomeClient() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedApt?.apt, selectedApt?.dong, selectedApt?.regionCode]);
+  // v348: 내 매물 옮기기 링크(#homes=…)로 열면 비교 → 재개발 vs 아파트로. 내용은 MyHomes가 읽고 지운다.
+  useEffect(() => {
+    const go = () => { if (window.location.hash.startsWith('#homes=')) { setCompareSection('redev'); setViewMode('compare'); } };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, []);
   // v277: 단지 공유 링크(?c=지역코드&d=동&a=단지명). 처음 열 때 있으면 그 단지 상세를 열고(서버 저장 좌표가 있으면 그 위치로),
   //       단지 상세를 열고 닫을 때마다 주소창 주소를 바꿔 둔다(뒤로 가기 기록은 남기지 않음, 다른 주소 값은 그대로).
   const deepLinkDoneRef = useRef(false);

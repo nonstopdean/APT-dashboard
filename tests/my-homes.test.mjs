@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, checkOf, editHome } from '../lib/my-homes.js';
+import { newHome, cleanHomes, evalHome, lowest, MAX_HOMES, checkOf, editHome, packHomes, unpackHomes, mergeHomes } from '../lib/my-homes.js';
 
 const near = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
 const region = {
@@ -113,4 +113,21 @@ test('대출 한도: 집 수를 고르면 나오고, 넣은 대출이 넘으면 
   assert.equal(ev({}, { owned: '1' }).by, 'owned');
   assert.equal(Math.round(ev({}, { first: true, income: '6000' }).max), 27257); // 70% 3.5억보다 소득 한도가 작음
   assert.equal(ev({ gone: true }), null);
+});
+
+test('다른 기기로 보내기: 그대로 풀리고 소득은 빠진다(v348)', () => {
+  const st = cleanHomes({ rate: '4', owned: '0', first: true, income: '6000', debt: '100', items: [{ ...villa, name: '신흥 3층 🏚️' }, { ...newHome('apt', '11710', 2), buy: '9' }] });
+  const link = packHomes(st);
+  assert.match(link, /^#homes=[\w-]+$/);
+  assert.deepEqual(unpackHomes(link), { ...st, income: '', debt: '' });
+  assert.equal(unpackHomes('#homes=@@'), null);
+  assert.equal(unpackHomes('#homes=' + btoa('null')), null);
+  assert.equal(unpackHomes(''), null);
+});
+test('가져온 목록 더하기: 같은 매물은 바꾸고 6개까지', () => {
+  const mk = (ids, buy) => cleanHomes({ rate: '5', items: ids.map((i) => ({ ...newHome('apt', '', i), buy })) });
+  const m = mergeHomes(mk([1, 2, 3, 4], '1'), { ...mk([2, 7, 8, 9], '2'), rate: '3' });
+  assert.deepEqual(m.st.items.map((h) => h.id + h.buy), ['11', '22', '31', '41', '72', '82']);
+  assert.equal(m.left, 1);
+  assert.equal(m.st.rate, '5');
 });

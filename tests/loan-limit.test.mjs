@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loanLimit, loanCap, principalOf } from '../lib/loan-limit.js';
+import { loanLimit, loanCap, principalOf, monthlyOf } from '../lib/loan-limit.js';
 
 const reg = { metro: true, adjusted: true };
 const cap = { metro: true, adjusted: false };
@@ -47,3 +47,10 @@ test('DSR 40%: 연소득 6천만·금리 5%(+스트레스 3%)·30년 → 2억 7,
   assert.equal(principalOf(1200, 0), 36000);
 });
 test('매수가가 없으면 null', () => assert.equal(loanLimit({ price: NaN, ...reg }), null));
+test('매달 갚을 돈: 2억·5%·30년 107.36만', () => {
+  assert.equal(monthlyOf(20000, 5).toFixed(2), '107.36');
+  assert.equal(monthlyOf(40000, 5).toFixed(2), '214.73');
+  assert.equal(monthlyOf(36000, 0), 100);
+  assert.equal(monthlyOf(20000, NaN), null);
+  assert.equal(monthlyOf(0, 5), null);
+});

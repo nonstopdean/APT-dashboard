@@ -7,10 +7,11 @@ import { REGION_GROUPS } from '../lib/regions';
 import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
+import { shareOrCopy } from '../lib/copy-text';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { GAIN_AS_OF } from '../lib/gain-tax';
 import { REG_AS_OF, regulationOf } from '../lib/regulation-status';
-import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
+import { newHome, cleanHomes, checkOf, editHome, evalHome, lowest, packHomes, unpackHomes, mergeHomes, LINK_KEY, MAX_HOMES, HOMES_KEY } from '../lib/my-homes';
 
 // v336: 재개발 vs 아파트 → "📝 내 매물 비교". 매물은 이 브라우저(localStorage)에만 저장한다.
 // main = 위에서 고른 지역의 { code, d, loading }. 매물이 다른 지역이면 그 지역 자료를 하나씩 차례로 받는다(브이월드를 몰아서 부르지 않게).
@@ -126,6 +127,31 @@ export default function MyHomes({ main, adding, styles }) {
     setSt(next);
     try { localStorage.setItem(HOMES_KEY, JSON.stringify(next)); setSaveFail(false); } catch (e) { setSaveFail(true); }
   };
+  // v348: 다른 기기에서 보낸 링크. 바로 덮어쓰지 않고 어떻게 할지 묻는다.
+  const [incoming, setIncoming] = useState(null);
+  useEffect(() => {
+    const read = () => {
+      if (!window.location.hash.startsWith(LINK_KEY)) return;
+      const got = unpackHomes(window.location.hash);
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      setIncoming(got);
+      setNote(got ? null : '링크를 읽지 못했어요. 보낸 기기에서 링크를 다시 만들어 주세요.');
+      setTimeout(() => box.current?.scrollIntoView({ block: 'start' }), 300);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  const take = (add) => {
+    const m = add ? mergeHomes(st, incoming) : { st: { ...incoming, income: st.income, debt: st.debt }, left: 0 };
+    save(m.st); setIncoming(null); setOpenId(null);
+    setNote(m.left ? `가져왔어요. ${MAX_HOMES}개까지만 담을 수 있어 ${m.left}개는 빠졌어요.` : '가져왔어요.');
+  };
+  const send = async () => {
+    const r = await shareOrCopy('내 매물 비교', window.location.origin + '/' + packHomes(st));
+    if (r === 'ok') setNote('링크를 복사했어요. 다른 기기에서 열면 이 목록을 가져올 수 있어요. 소득은 담지 않았어요.');
+    if (r === 'fail') setNote('이 브라우저에서는 링크를 복사하지 못했어요. 크롬이나 사파리로 열어 다시 해 주세요.');
+  };
   const patch = (h) => save({ ...st, items: st.items.map((x) => (x.id === h.id ? h : x)) });
   // 지번 확인(정비구역 + 건축물대장). 기다리는 동안 매물을 고치거나 지웠으면 결과를 버린다.
   const check = async (h) => {
@@ -195,6 +221,7 @@ export default function MyHomes({ main, adding, styles }) {
   };
   const red = (t) => <div style={{ color: '#B23A2E', fontWeight: 700, fontSize: 12 }}>{t}</div>;
   const auto = !!st.owned;
+  const owing = homes.some((x) => Number(x.h.loan) > 0);
   const selling = homes.some((x) => Number(x.h.sell) > 0);
   const ROWS = [
     auto && ['tax', '취득세', (x) => {
@@ -216,6 +243,8 @@ export default function MyHomes({ main, adding, styles }) {
         {l.strict && put > 0 && x.r.deposit > 0 && red('6개월 안에 들어가 살아야 해서 세입자가 있으면 막힐 수 있어요')}
         {put > 0 && Number(x.h.loan) !== put && <button type="button" data-myhome-useloan={x.h.id} onClick={() => patch({ ...x.h, loan: String(put) })} style={{ ...pill(false), padding: '3px 10px', fontSize: 11, marginTop: 4 }}>이 금액으로 넣기</button>}</>;
     }],
+    owing && ['monthly', '매달 갚을 돈', (x) => (!(Number(x.h.loan) > 0) ? muted('대출 없음') : x.r.monthly == null ? muted('이자율 넣기') : <>{fmtMan(x.r.monthly)}
+      <div style={{ fontSize: 11.5, color: PALETTE.textMuted }}>{Number(st.rate)}% · 30년{Number(st.income) > 0 && ` · 소득의 ${Math.round((x.r.monthly * 1200) / Number(st.income))}%`}</div></>)],
     auto && st.broker && ['broker', '중개비(상한)', (x) => fmtMan(x.r.broker)],
     villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
     villas && ['extra', '나중에 낼 분담금', onlyVilla((x) => (x.r.extra < 0 ? `${fmtEok(-x.r.extra)} 돌려받음` : fmtEok(x.r.extra ?? NaN)))],
@@ -267,10 +296,22 @@ export default function MyHomes({ main, adding, styles }) {
       <p style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '0 0 10px', lineHeight: 1.6 }}>
         보고 있는 빌라와 아파트를 넣으면 드는 돈을 같은 기준으로 나란히 보여 줘요. 넣은 내용은 이 기기의 브라우저에만 저장돼요.
       </p>
+      {incoming && (
+        <div data-myhome-incoming={incoming.items.length} style={{ border: `1px solid ${PALETTE.accent}`, background: PALETTE.accentSoft, borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 13, lineHeight: 1.6 }}>
+          <strong>링크에 매물 {incoming.items.length}개가 들어 있어요.</strong>
+          <div style={{ fontSize: 12, color: PALETTE.textSecondary, overflowWrap: 'anywhere' }}>{incoming.items.map((h) => h.name.trim() || `${h.code ? labelFor(h.code) : ''} ${h.kind === 'villa' ? '빌라' : '아파트'}`.trim()).join(', ')}</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            {st.items.length > 0 && <button type="button" data-myhome-take="add" onClick={() => take(true)} style={pill(true)}>지금 목록에 더하기</button>}
+            <button type="button" data-myhome-take="replace" onClick={() => take(false)} style={pill(!st.items.length)}>{st.items.length ? `지금 ${st.items.length}개를 지우고 바꾸기` : '가져오기'}</button>
+            <button type="button" data-myhome-take="no" onClick={() => setIncoming(null)} style={pill(false)}>안 가져오기</button>
+          </div>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" data-myhome-add="villa" disabled={full} onClick={() => add('villa')} style={{ ...pill(!full), opacity: full ? 0.5 : 1 }}>+ 빌라</button>
         <button type="button" data-myhome-add="apt" disabled={full} onClick={() => add('apt')} style={{ ...pill(!full), opacity: full ? 0.5 : 1 }}>+ 아파트</button>
-        {(villas || auto) && (
+        {homes.length > 0 && <button type="button" data-myhome-send="1" onClick={send} style={pill(false)}>🔗 다른 기기로 보내기</button>}
+        {(villas || auto || owing) && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: PALETTE.textSecondary }}>
             이자율(연)
             <input type="number" inputMode="decimal" min="0" step="any" value={st.rate} onChange={(e) => save({ ...st, rate: e.target.value })} data-myhome-input="rate" style={{ ...input, width: 64, padding: '6px 8px' }} />%
@@ -340,7 +381,7 @@ export default function MyHomes({ main, adding, styles }) {
             <p key={x.h.id} data-myhome-missing={x.h.id} style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '8px 0 0' }}>{x.title}: {x.r.missing.join('·')} 칸이 비어 있어요. 넣으면 나머지도 계산돼요.</p>
           ))}
           <p style={small}>
-            처음 필요한 현금 = 매수가 − 이어받을 보증금 − 대출 + 취득세·중개비 등. 다 합친 돈 = 매수가 + 취득세·중개비 등{villas ? `${auto ? '(입주 때 취득세 포함)' : ''} + 분담금 + 이자(빌라만, 매수가 전액에 단순 이자)` : ''}. 파란 글씨는 가장 낮은 값이에요.
+            처음 필요한 현금 = 매수가 − 이어받을 보증금 − 대출 + 취득세·중개비 등. 다 합친 돈 = 매수가 + 취득세·중개비 등{villas ? `${auto ? '(입주 때 취득세 포함)' : ''} + 분담금 + 이자(빌라만, 매수가 전액에 단순 이자)` : ''}. 파란 글씨는 가장 낮은 값이에요.{owing && ' 매달 갚을 돈은 넣은 대출을 30년 동안 원금과 이자를 합쳐 똑같이 나눠 갚을 때예요(재개발 분담금 대출은 빼고).'}
             평당은 공급면적으로 환산한 추정이고, 아파트의 나이·위치 차이는 반영하지 않아요. 신축 시세는 그 구에서 준공 10년 이내 아파트의 최근 거래 중간값이에요.
             {villas && ' 이주비, 기다리는 동안 살 집 비용은 빠져 있어요. 같은 동 구역 안 시세는 대지지분 평당 중간값이고 5건 이상일 때만 비교해요. 근린생활시설이 섞인 건물은 사려는 호수가 주택인지 그 호수의 대장으로 확인하세요.'}
           </p>

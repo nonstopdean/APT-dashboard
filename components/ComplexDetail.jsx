@@ -8,6 +8,7 @@ import {
   PALETTE, BLUE, LINE_COLORS, fmtPct, fmtArea, fmtManwon, fmtWon, calcAcquisitionTax, calcLoanEstimate, labelFor, slopeClass,
 } from '../lib/ui-helpers';
 import { isMetro } from '../lib/acq-tax';
+import { shareOrCopy } from '../lib/copy-text';
 import FloatingWindow from './FloatingWindow';
 import DetailSections from './DetailSections';
 import ComplexTradePanel from './ComplexTradePanel';
@@ -23,27 +24,9 @@ export function complexShareUrl(apt) {
 function ShareLink({ apt }) {
   const [state, setState] = React.useState(''); // '' | 'ok' | 'fail'
   const copy = async () => {
-    const url = complexShareUrl(apt);
-    try {
-      if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-        await navigator.share({ title: `${apt.apt} 실거래가`, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setState('ok');
-    } catch (e) {
-      // v278: 클립보드 권한이 막힌 창(앱 안 브라우저 등)에서는 예전 방식(숨긴 입력칸 + 복사 명령)으로 한 번 더
-      let ok = false;
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = url; ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-      } catch (e2) { ok = false; }
-      setState(ok ? 'ok' : 'fail');
-    }
+    const r = await shareOrCopy(`${apt.apt} 실거래가`, complexShareUrl(apt));
+    if (r === 'shared' || r === 'cancel') return;
+    setState(r);
     setTimeout(() => setState(''), 2500);
   };
   return (
