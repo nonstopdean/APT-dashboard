@@ -64,6 +64,9 @@ export default function BuyCheck({ h, title, regulated, zones = [], zonesUpdated
                       {zones.map((z) => <button key={z.id} type="button" data-buycheck-zone={z.id} aria-pressed={h.zoneId === z.id} onClick={() => onChange({ ...h, ...(h.zoneId === z.id ? { zoneId: '', stage: '' } : { zoneId: z.id, stage: z.stage >= 4 ? 'after' : 'before' }) })} style={{ ...btn(h.zoneId === z.id), overflowWrap: 'anywhere', textAlign: 'left' }}>{z.name}</button>)}
                     </div>
                     {zone && <div data-buycheck-zoneinfo="1" style={{ marginTop: 4 }}><strong>{zone.name}</strong>: {zonesUpdated} 조사 기준 「{zone.stageLabel}」 단계예요. 그 뒤에 바뀌었을 수 있어요.</div>}
+                    {zone?.unitPrice?.[h.size] && (h.unit === zone.unitPrice[h.size]
+                      ? <div data-buycheck-unitdone="1" style={{ marginTop: 4 }}>조합원 분양가 {h.unit}억은 {zone.unitPrice.src} 금액이에요. 시행자 안내문과 맞춰 보세요.</div>
+                      : <button type="button" data-buycheck-unit="1" onClick={() => onChange({ ...h, unit: zone.unitPrice[h.size] })} style={{ ...btn(false), marginTop: 6, textAlign: 'left' }}>{h.size === 'a59' ? 59 : 84}㎡ 조합원 분양가 {zone.unitPrice[h.size]}억({zone.unitPrice.src}) 넣기</button>)}
                   </div>
                 )}
                 {x.id === 'stage' && !h.gone && (

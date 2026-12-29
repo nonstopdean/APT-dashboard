@@ -8,6 +8,7 @@ import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf, hoName } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
 import BuyCheck from './BuyCheck';
+import { buyChecks } from '../lib/buy-check';
 import WhatIf from './WhatIf';
 import PublicPrice from './PublicPrice';
 import { shareOrCopy } from '../lib/copy-text';
@@ -115,12 +116,14 @@ const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0
 export default function MyHomes({ main, adding, styles }) {
   const [st, setSt] = useState(() => cleanHomes(null));
   const [openId, setOpenId] = useState(null);
+  const [villaId, setVillaId] = useState(null); // v355: 아래에 자세히 보여 줄 빌라
   const [regions, setRegions] = useState({}); // 지역코드 → 응답 | { err: true }
   const [saveFail, setSaveFail] = useState(false);
   const [checking, setChecking] = useState({}); // 매물 id → 지번 확인 중
   const [note, setNote] = useState(null);
   const busy = useRef(false);
   const latest = useRef(st); latest.current = st;
+  useEffect(() => { if (latest.current.items.some((x) => x.id === openId && x.kind === 'villa')) setVillaId(openId); }, [openId]);
   const box = useRef(null);
 
   useEffect(() => {
@@ -208,6 +211,11 @@ export default function MyHomes({ main, adding, styles }) {
     return { h, region, place, r: evalHome(h, { rate: st.rate, region, buyer: st, place }), title: h.name.trim() || `${h.kind === 'villa' ? '빌라' : '아파트'} ${i + 1}` };
   });
   const open = homes.find((x) => x.h.id === openId);
+  const villaList = homes.filter((x) => x.h.kind === 'villa').map((x) => {
+    const regulated = x.place ? x.place.adjusted : null;
+    return { ...x, regulated, bad: buyChecks(x.h, regulated, x.region?.zones?.find((z) => z.id === x.h.zoneId)).filter((c) => c.state === 'bad').length };
+  });
+  const shown = villaList.find((x) => x.h.id === villaId) || villaList[0];
   const minCash = lowest(homes.map((x) => x.r.cash));
   const minPy = lowest(homes.map((x) => x.r.perPy));
   const wait = (x) => (!x.h.code ? '지역 고르기' : !x.region ? '불러오는 중…' : x.region.err ? '자료 못 받음' : null);
@@ -383,14 +391,23 @@ export default function MyHomes({ main, adding, styles }) {
               </tbody>
             </table>
           </div>
-          {homes.filter((x) => x.h.kind === 'villa' && canCheck(x.h)).map((x) => (
-            <PublicPrice key={x.h.id} h={x.h} title={x.title} onChange={patch} />
-          ))}
-          {homes.filter((x) => x.h.kind === 'villa').map((x) => (
-            <WhatIf key={x.h.id} h={x.h} title={x.title} ctx={{ rate: st.rate, region: x.region, buyer: st, place: x.place }} />
-          ))}
-          {homes.filter((x) => x.h.kind === 'villa').map((x) => (
-            <BuyCheck key={x.h.id} h={x.h} title={x.title} regulated={x.place ? x.place.adjusted : null} zones={x.region?.zones} zonesUpdated={x.region?.zonesUpdated} onChange={patch} />
+          {villaList.length > 1 && (
+            <div data-villa-tabs="1" style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 12, color: PALETTE.textSecondary }}>자세히 볼 빌라</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                {villaList.map((x) => (
+                  <button key={x.h.id} type="button" data-villa-tab={x.h.id} aria-pressed={x === shown} onClick={() => setVillaId(x.h.id)} style={{ ...pill(x === shown), maxWidth: '100%', overflowWrap: 'anywhere', textAlign: 'left' }}>{x.title}{x.bad > 0 && ` · ⚠️ 위험 ${x.bad}`}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* 고르지 않은 빌라도 숨기기만 한다(불러온 공시가격·실거래가 사라지지 않게) */}
+          {villaList.map((x) => (
+            <div key={x.h.id} data-villa-panel={x.h.id} style={{ display: x === shown ? 'block' : 'none' }}>
+              {canCheck(x.h) && <PublicPrice h={x.h} title={x.title} onChange={patch} />}
+              <WhatIf h={x.h} title={x.title} ctx={{ rate: st.rate, region: x.region, buyer: st, place: x.place }} />
+              <BuyCheck h={x.h} title={x.title} regulated={x.regulated} zones={x.region?.zones} zonesUpdated={x.region?.zonesUpdated} onChange={patch} />
+            </div>
           ))}
           {homes.filter((x) => x.r.missing.length > 0).map((x) => (
             <p key={x.h.id} data-myhome-missing={x.h.id} style={{ fontSize: 12, color: PALETTE.textSecondary, margin: '8px 0 0' }}>{x.title}: {x.r.missing.join('·')} 칸이 비어 있어요. 넣으면 나머지도 계산돼요.</p>
