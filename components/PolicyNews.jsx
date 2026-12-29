@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { SOURCES, TAG_RULES } from '../lib/policy-news';
 import BillsCard from './BillsCard';
+import LawChanges from './LawChanges';
 import NaverNews from './NaverNews';
 
 // v325: 시장분석 → 🏛️ 정책·대출 소식. /api/policy-news(국토부·재정경제부·금융위 보도자료, 성남시 고시공고)를
@@ -106,6 +107,7 @@ export default function PolicyNews({ styles }) {
   return (
     <div data-policy-news="1">
       <RatesCard styles={styles} />
+      <LawChanges styles={styles} />
       <BillsCard styles={styles} />
       <NaverNews styles={styles} />
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card">

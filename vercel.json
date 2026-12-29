@@ -27,6 +27,14 @@
     {
       "path": "/api/daily-rent-snapshot?retry=1",
       "schedule": "40 1 * * *"
+    },
+    {
+      "path": "/api/law-changes?cron=1",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/law-changes?cron=2",
+      "schedule": "30 20 * * *"
     }
   ]
 }
