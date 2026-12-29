@@ -39,7 +39,7 @@ export default function WhatIf({ h, ctx, title }) {
         </tbody>
       </table>
       <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 }}>
-        위 표의 「다 합친 돈」이 신축 시세와 같아지는 매수가예요. 비워 둔 칸의 비용은 빠져 있어서, 채우면 더 내려가요. 2년과 10%는 예로 든 숫자이고 예측이 아니에요. 늦어지면 이자{Number(h.rentM) > 0 && Number(h.rentY) > 0 ? '와 월세' : ''}가 늘어요. 집값이 오르는 경우는 넣지 않았어요.
+        {h.rg && <strong>권리가액이 어림값이라 이 결과도 어림이에요. </strong>}위 표의 「다 합친 돈」이 신축 시세와 같아지는 매수가예요. 비워 둔 칸의 비용은 빠져 있어서, 채우면 더 내려가요. 2년과 10%는 예로 든 숫자이고 예측이 아니에요. 늦어지면 이자{Number(h.rentM) > 0 && Number(h.rentY) > 0 ? '와 월세' : ''}가 늘어요. 집값이 오르는 경우는 넣지 않았어요.
       </p>
     </div>
   );

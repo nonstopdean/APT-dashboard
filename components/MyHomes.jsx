@@ -9,6 +9,7 @@ import { ageYears, lotOf, hoName } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
 import BuyCheck from './BuyCheck';
 import WhatIf from './WhatIf';
+import PublicPrice from './PublicPrice';
 import { shareOrCopy } from '../lib/copy-text';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { GAIN_AS_OF } from '../lib/gain-tax';
@@ -249,7 +250,7 @@ export default function MyHomes({ main, adding, styles }) {
     owing && ['monthly', '매달 갚을 돈', (x) => (!(Number(x.h.loan) > 0) ? muted('대출 없음') : x.r.monthly == null ? muted('이자율 넣기') : <>{fmtMan(x.r.monthly)}
       <div style={{ fontSize: 11.5, color: PALETTE.textMuted }}>{Number(st.rate)}% · 30년{Number(st.income) > 0 && ` · 소득의 ${Math.round((x.r.monthly * 1200) / Number(st.income))}%`}</div></>)],
     auto && st.broker && ['broker', '중개비(상한)', (x) => fmtMan(x.r.broker)],
-    villas && ['premium', '프리미엄', onlyVilla((x) => fmtEok(x.r.premium))],
+    villas && ['premium', '프리미엄', onlyVilla((x) => <>{fmtEok(x.r.premium)}{x.h.rg && <div data-myhome-guess="1" style={{ fontSize: 11.5, color: PALETTE.textMuted }}>권리가액은 어림값(공시가격의 {x.h.rg.m}배)</div>}</>)],
     villas && ['extra', '나중에 낼 분담금', onlyVilla((x) => (x.r.extra < 0 ? `${fmtEok(-x.r.extra)} 돌려받음` : fmtEok(x.r.extra ?? NaN)))],
     villas && ['interest', '기다리는 동안 이자', onlyVilla((x) => fmtEok(x.r.interest))],
     villas && ['stay', '공사 동안 살 집', onlyVilla((x) => (x.r.stay == null ? muted('월세·기간 넣기') : <>{x.r.stay ? fmtMan(x.r.stay) : '0원'}
@@ -382,6 +383,9 @@ export default function MyHomes({ main, adding, styles }) {
               </tbody>
             </table>
           </div>
+          {homes.filter((x) => x.h.kind === 'villa' && canCheck(x.h)).map((x) => (
+            <PublicPrice key={x.h.id} h={x.h} title={x.title} onChange={patch} />
+          ))}
           {homes.filter((x) => x.h.kind === 'villa').map((x) => (
             <WhatIf key={x.h.id} h={x.h} title={x.title} ctx={{ rate: st.rate, region: x.region, buyer: st, place: x.place }} />
           ))}
