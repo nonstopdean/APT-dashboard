@@ -4,6 +4,7 @@ import { fetchHouseMonth } from '../../../lib/house-fetch';
 import { fetchLandUse } from '../../../lib/vworld';
 import { makeGate } from '../../../lib/daily-report';
 import { regionLabel } from '../../../lib/regions';
+import { LU_TTL, ASK_GAP_MS, PAUSE_KEY, luKey, vworldDomains } from '../../../lib/land-use';
 import { lastCompleteYm } from '../../../lib/market-change';
 import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
 import { zonesOf, REDEV_UPDATED } from '../../../lib/redev-zones';
@@ -18,14 +19,11 @@ export const maxDuration = 60;
 // v334: 재개발 빌라(정비구역 안/밖) vs 아파트. ?code=41131(시·군·구 5자리). 최근 13개월 실거래(직거래·해제 제외).
 // 구역 안팎은 빌라 거래의 지번마다 브이월드 토지이용계획(정비구역 지정 여부)을 물어 정한다. 못 물어본 거래는 '모름'으로 따로 센다.
 // 공개, 키·오류 원문 없음(코드만). 지번별 결과는 Upstash lu:v1:<PNU>에 60일 쓴다.
-const LU_TTL = 60 * 86400 * 1000;
 // v335: 한 번에 수백 곳을 몰아 물었더니 브이월드가 이 서버의 연결을 계속 끊었다(2026-12-28). 한 번에 ASK_MAX곳까지, 고르게 천천히,
 // 연달아 STOP_AFTER번 끊기면 멈추고 PAUSE_S초 동안은 아무도 묻지 않는다. 남은 곳은 다음 조회 때 이어서 묻는다.
 const ASK_MAX = 150;
-const ASK_GAP_MS = 170;
 const STOP_AFTER = 4;
 const PAUSE_S = 900;
-const PAUSE_KEY = 'lu:pause';
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 async function kvGetAll(keys) {
@@ -95,7 +93,6 @@ export async function GET(request) {
   villa.forEach((t) => { t.pnu = pnuOf(dong10[t.dong], t.jibun); });
   // 최근에 거래된 지번부터 묻는다
   const pnus = [...new Set([...villa].sort((a, b) => b.date.localeCompare(a.date)).map((t) => t.pnu).filter(Boolean))];
-  const luKey = (p) => `lu:v1:${p}`;
   const saved = await kvGetAll(pnus.map(luKey));
   const names = {};
   const todo = [];
@@ -103,12 +100,7 @@ export async function GET(request) {
     const s = saved[luKey(p)];
     if (Array.isArray(s?.n) && s.n.length && Date.now() - Number(s.at || 0) < LU_TTL) names[p] = s.n; else todo.push(p);
   });
-  const host = (request.headers.get('host') || '').trim().toLowerCase();
-  const okHost = /^[a-z0-9.-]{3,100}$/.test(host) ? host : '';
-  const domains = [
-    (process.env.VWORLD_DOMAIN || '').trim(), okHost && `https://${okHost}`, okHost,
-    'https://apt-dashboard-five.vercel.app', 'apt-dashboard-five.vercel.app', 'vworld',
-  ].filter(Boolean);
+  const domains = vworldDomains(request);
   const fresh = [];
   let paused = false;
   if (todo.length && kvReady()) { try { paused = !!(await kvGet(PAUSE_KEY)); } catch (e) { /* 모르면 물어본다 */ } }

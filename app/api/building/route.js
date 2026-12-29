@@ -1,6 +1,5 @@
 import { lotOf, parseTitle, normalizeTitle } from '../../../lib/building';
-import { dongCodeOf } from '../../../lib/redev-compare';
-import { regionLabel } from '../../../lib/regions';
+import { dong10Of } from '../../../lib/land-use';
 import { kvReady, kvGet, kvSetEx } from '../../../lib/kv';
 
 export const runtime = 'nodejs';
@@ -11,19 +10,6 @@ export const maxDuration = 20;
 // 사용자가 누른 지번만 하나씩 묻는다(몰아서 부르지 않음). 공개, 키·오류 원문 없음(코드만). 결과는 Upstash bld:v1:<동코드>|<지번>에 30일.
 const TTL_S = 30 * 86400;
 const fail = (code, status = 502) => Response.json({ ok: false, code }, { status, headers: { 'Cache-Control': 'no-store' } });
-
-async function dong10Of(code, dong) {
-  const key = `bjd:v1:${code}|${dong}`;
-  if (kvReady()) {
-    try { const s = await kvGet(key); if (/^\d{10}$/.test(String(s?.c || ''))) return s.c; } catch (e) { /* 아래에서 찾는다 */ }
-  }
-  const kakaoKey = (process.env.KAKAO_REST_API_KEY || '').trim();
-  if (!kakaoKey) return null;
-  const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`${regionLabel(code)} ${dong}`)}&size=30`, {
-    headers: { Authorization: `KakaoAK ${kakaoKey}` }, cache: 'no-store', signal: AbortSignal.timeout(6000),
-  });
-  return res.ok ? dongCodeOf((await res.json())?.documents, code, dong) : null;
-}
 
 export async function GET(request) {
   const sp = new URL(request.url).searchParams;

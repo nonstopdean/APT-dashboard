@@ -169,7 +169,7 @@ export default function RedevCompare({ selected = [], styles }) {
             </div>
             <p style={small}>
               금액·면적은 최근 13개월 거래의 중간값(직거래·해제 제외). 6개월 변화는 신고가 끝난 {fmtYm(d.completeYm)}까지 6개월과 그 앞 6개월의 전용 평당가 비교라, 팔린 집의 구성이 달라도 바뀌어요. 양쪽 5건 미만이면 빈칸. 준공연도와 30년 넘은 비율은 거래된 집 기준이라 구역 전체의 노후도와 달라요.
-              {d.other > 0 && ` 재개발과 방식이 다른 주거환경개선지구 등 ${d.other}건은 양쪽에서 뺐어요.`}
+              {d.other > 0 && ` 재개발과 방식이 다른 주거환경개선지구·도심 공공주택 복합지구 등 ${d.other}건은 양쪽에서 뺐어요.`}
               {missing.length > 0 && <strong style={{ color: '#B23A2E' }}> 못 받은 달: {[...new Set(missing)].map(fmtYm).join(', ')}.</strong>}
             </p>
           </>
@@ -202,7 +202,7 @@ export default function RedevCompare({ selected = [], styles }) {
 
       <MyHomes main={{ code, d, loading: st.loading }} styles={styles} />
 
-      <BuildingCheck code={code} label={labelFor(code)} dongs={(d?.dongs || []).map((g) => g.dong)} pick={pick} styles={styles} />
+      <BuildingCheck code={code} label={labelFor(code)} dongs={(d?.dongs || []).map((g) => g.dong)} newDongs={newDongs} pick={pick} styles={styles} />
 
       {d && d.zones.length > 0 && (
         <div style={styles.card} className="ui-card" data-redev-zones="1">
@@ -229,7 +229,7 @@ export default function RedevCompare({ selected = [], styles }) {
                     <td style={styles.td}>{fmtDate(t.date)}</td>
                     <td style={styles.td}>
                       {t.dong} {t.jibun}{t.buildYear ? ` (${t.buildYear})` : ''}
-                      <button type="button" data-redev-building={`${t.dong} ${t.jibun}`} onClick={() => setPick({ dong: t.dong, jibun: t.jibun, n: Date.now() })} style={{ ...chip(false), padding: '2px 8px', fontSize: 11, marginLeft: 6 }}>대장</button>
+                      <button type="button" data-redev-building={`${t.dong} ${t.jibun}`} onClick={() => setPick({ dong: t.dong, jibun: t.jibun, n: Date.now() })} style={{ ...chip(false), padding: '2px 8px', fontSize: 11, marginLeft: 6 }}>확인</button>
                     </td>
                     <td style={styles.td}>{t.area ? `${Math.round(t.area)}㎡` : '-'} · {t.landAr ? `${Math.round(t.landAr)}㎡` : '-'}</td>
                     <td style={{ ...styles.td, fontWeight: 700 }}>{fmtEok(t.amount)}</td>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pnuOf, isRedevName, landUseNames, zoneStateOf, groupStats, dongGaps, redevCost, dongCodeOf } from '../lib/redev-compare.js';
+import { parcelFacts, pnuOf, isRedevName, landUseNames, zoneStateOf, groupStats, dongGaps, redevCost, dongCodeOf } from '../lib/redev-compare.js';
 
 const near = (a, b, e = 0.01) => assert.equal(Math.abs(a - b) < e, true);
 
@@ -79,4 +79,13 @@ test('총 투입액: 6억 매수·권리가 3억·분양가 9.94억·6년·4%', 
   near(r.diffPct, 0.0431, 0.0001);
   assert.equal(redevCost({ buy: 0, right: 0, unit: 1, years: 1, rate: 1 }), null);
   assert.equal(redevCost({ buy: 60000, right: 30000, unit: 99400, years: 6, rate: 4 }).diff, null);
+});
+
+test('지번 하나: 구역·허가구역·용도지역 읽기(수정구·중원구에 실제로 있는 이름)', () => {
+  const a = parcelFacts(['도시지역', '과밀억제권역', '제2종일반주거지역', '토지거래계약에관한허가구역', '정비구역', '정비구역기타', '도시교통정비지역', '지구단위계획구역']);
+  assert.deepEqual(a, { state: 'in', redev: ['정비구역', '정비구역기타'], other: [], use: ['제2종일반주거지역'], permit: true, plan: true });
+  const b = parcelFacts(['도시지역', '준주거지역', '도심 공공주택 복합지구', '대기환경규제지역']);
+  assert.deepEqual(b, { state: 'other', redev: [], other: ['도심 공공주택 복합지구'], use: ['준주거지역'], permit: false, plan: false });
+  assert.equal(parcelFacts(['도시지역', '자연녹지지역']).state, 'out');
+  assert.equal(parcelFacts(undefined).state, 'unknown');
 });
