@@ -7,11 +7,11 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // v342: 부동산·세금 법령 개정 — 국가법령정보센터(law.go.kr) 공개 화면. 키 없음, robots.txt 전부 허용(2026-12-29 확인).
-// 법마다 Upstash law:v1:<번호>에 두고 20시간 지난 것만 하나씩 천천히 다시 읽는다(몰아 물으면 연결이 끊긴다). 새벽 크론 두 번(?cron=1·2)이 미리 채운다.
+// 법마다 Upstash law:v1:<번호>에 두고 12시간 지난 것만 하나씩 천천히 다시 읽는다(몰아 물으면 연결이 끊긴다). 새벽 크론 두 번(?cron=1·2)이 미리 채운다.
 // ?why=<연혁 번호> → { ok, lines } 법제처 「제정·개정이유」. 저장해 둔 연혁에 있는 번호만 받는다.
 const BASE = 'https://www.law.go.kr/LSW';
 const TTL_S = 90 * 86400;
-const STALE_MS = 20 * 3600e3; // 크론이 다시 읽는 기준
+const STALE_MS = 12 * 3600e3; // 크론이 다시 읽는 기준(v356: 20시간이면 낮에 읽은 다음 새벽 크론이 '아직 새 것'이라며 건너뛰었다)
 const LATE_MS = 44 * 3600e3; // 크론이 이틀 가까이 못 읽었으면 화면을 열 때 읽는다
 const GAP_MS = 400;
 const PAUSE = 'law:pause';
