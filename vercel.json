@@ -35,6 +35,10 @@
     {
       "path": "/api/law-changes?cron=2",
       "schedule": "30 20 * * *"
+    },
+    {
+      "path": "/api/redev-map?cron=1",
+      "schedule": "0 19 * * *"
     }
   ]
 }
