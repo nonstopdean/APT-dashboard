@@ -3,7 +3,7 @@ import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
 import { runPool } from '../../../lib/molit';
 import { makeGate } from '../../../lib/daily-report';
 import {
-  N, T_LAT, T_LNG, MAX_TILES, ASK_TILES, tileRange, tileCount, tilesOf, tileId, blockId, namesOf, kindOf, otherNameOf, paint, toRuns,
+  N, T_LAT, T_LNG, MAX_TILES, ASK_TILES, tileRange, tileCount, tilesOf, tileId, blockId, namesOf, kindOf, otherNameOf, onlyTouched, paint, toRuns,
 } from '../../../lib/redev-map';
 
 export const runtime = 'nodejs';
@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 // v356: 재개발 구역 지도. ?b=y0,x0,y1,x1(타일 번호) → { tiles: { 'y_x': 0 | {r,o,d,reg,on,at} }, left }. 받지 못한 타일은 빠져 있다.
 // 브이월드 「토지이용계획」 필지 지도(getLandUseWFS)는 한 번에 필지 모양과 지역·지구 이름을 준다(한 번에 1000필지까지).
-// 결과는 Upstash rz:v1:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 2500곳까지(v335 때 차단당함).
+// 결과는 Upstash rz:v2:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 2500곳까지(v335 때 차단당함).
 // ?cron=1 = 성남 수정·중원 원도심에서 오래된 곳부터 새로 읽는다(매일 밤, 약 엿새에 한 바퀴).
 const FRESH_MS = 6 * 86400e3;
 const PER_CALL = 24;
@@ -20,7 +20,7 @@ const PER_CRON = 80;
 const PER_DAY = 2500;
 const SEONGNAM = { swLat: 37.422, neLat: 37.466, swLng: 127.112, neLng: 127.18 };
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
-const bkey = (id) => `rz:v1:${id}`;
+const bkey = (id) => `rz:v2:${id}`;
 let goodDomain = null;
 
 async function ask(key, domains, box) {
@@ -76,19 +76,19 @@ async function readTile(key, domains, gate, y, x, memo) {
     if (seen.has(p.pnu)) return; seen.add(p.pnu);
     const names = namesOf(p); const kind = kindOf(names);
     if (!kind) return;
-    paint(grid, q.geometry, y, x, kind);
+    paint(grid, q.geometry, y, x, onlyTouched(p) ? 3 : kind);
     const c = String(p.pnu || '').slice(0, 10); by[c] = by[c] || { n: 0, pt: q.geometry?.coordinates?.flat(2)[0] }; by[c].n += 1;
     const r = String(p.frst_regist_dt || '').replace(/\D/g, '').slice(0, 8); if (r.length === 8 && (!reg || r > reg)) reg = r;
     if (kind === 2) on = otherNameOf(names);
   });
-  const r = toRuns(grid, 1); const o = toRuns(grid, 2);
+  const r = toRuns(grid, 1); const o = toRuns(grid, 2); const c3 = toRuns(grid, 3);
   if (!r.length && !o.length) return { at: Date.now() };
   const d = {};
   for (const [c, v] of Object.entries(by)) {
     // eslint-disable-next-line no-await-in-loop
     const n = await dongName(c, v.pt, memo); if (n) d[n] = (d[n] || 0) + v.n;
   }
-  return { r, ...(o.length ? { o } : {}), d, ...(reg ? { reg } : {}), ...(on ? { on } : {}), at: Date.now() };
+  return { r, ...(o.length ? { o } : {}), ...(c3.length ? { p: c3 } : {}), d, ...(reg ? { reg } : {}), ...(on ? { on } : {}), at: Date.now() };
 }
 
 export async function GET(request) {
@@ -98,6 +98,12 @@ export async function GET(request) {
   if (!key || !kvReady()) return json({ ok: false, code: 'CONFIG' }, 500, 'no-store');
   const sp = new URL(request.url).searchParams;
   const cron = sp.has('cron');
+  if (sp.has('anchors')) {
+    const L = ['수정구 수진동 963', '수정구 수진동 1298', '수정구 신흥동 4900', '수정구 신흥동 2621', '수정구 신흥동 2573-1', '수정구 신흥동 1132', '수정구 신흥동 10', '수정구 태평동 1180', '수정구 태평동 3309', '수정구 태평동 3740-9', '수정구 수진동 3603', '수정구 산성동 74', '수정구 산성동 1336', '수정구 단대동 48-2', '중원구 상대원동 817', '중원구 상대원동 3910', '중원구 상대원동 1900', '중원구 상대원동 1345-1', '중원구 상대원동 2356-1', '중원구 금광동 4000', '중원구 은행동 2'];
+    const out = {};
+    for (const a of L) { const r = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`경기 성남시 ${a}`)}`, { headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY || ''}` }, cache: 'no-store' }); const d = (await r.json())?.documents?.[0]; out[a] = d ? [d.address_type, Number(d.y).toFixed(5), Number(d.x).toFixed(5)] : null; }
+    return json(out, 200, 'public, s-maxage=600');
+  }
   const n = String(sp.get('b') || '').split(',').map(Number);
   const range = cron ? tileRange(SEONGNAM) : { y0: n[0], x0: n[1], y1: n[2], x1: n[3] };
   const okRange = Object.values(range).every(Number.isInteger) && range.y0 >= 33 / T_LAT && range.y1 <= 39 / T_LAT && range.x0 >= 124 / T_LNG && range.x1 <= 132 / T_LNG
