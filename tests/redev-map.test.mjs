@@ -34,12 +34,12 @@ test('필지의 구역 이름(실제 자료 모양)', () => {
   assert.deepEqual(z('소규모주택정비사업의 사업시행구역(조합설립인가)'), { k: 2, n: null, t: '소규모주택정비사업의 사업시행구역' });
 });
 test('부서 메모·일반 말은 구역 이름이 아니다(서울 실제 자료)', () => {
-  ['주택재개발:주택과', '주택재건축:주택과', '행위제한', '예정지구', '도시환경', '소규모재건축사업', '재건축', '석관지구중심 자세한 사항 도시계획과 문의', null].forEach((n) => assert.equal(realName(n), null, String(n)));
+  ['주택재개발:주택과', '주택재건축:주택과', '행위제한', '예정지구', '도시환경', '소규모재건축사업', '재건축', '석관지구중심 자세한 사항 도시계획과 문의', '조합설립인가', null].forEach((n) => assert.equal(realName(n), null, String(n)));
   ['태평3 재개발', '도시환경 중1', '재개발 산성', '성지궁전', '장위10', '신흥1 재개발', '한남3 재정비촉진'].forEach((n) => assert.equal(realName(n), n));
 });
 test('같은 이름은 길로 떨어져도 한 구역, 다른 이름은 붙어 있어도 따로', () => {
-  const a = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 30, 30), { n: '가' }], [rect(36, 10, 50, 30), { n: '가' }], [rect(50, 10, 70, 30), { n: '나' }], [rect(10, 60, 30, 80), {}], [rect(40, 60, 60, 80), {}]) });
-  assert.deepEqual(a.map((z) => [z.name, z.paths.length]), [['가', 2], ['나', 1], [null, 1], [null, 1]]);
+  const a = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 30, 30), { n: '수진1' }], [rect(36, 10, 50, 30), { n: '수진1' }], [rect(50, 10, 70, 30), { n: '신흥1' }], [rect(10, 60, 30, 80), {}], [rect(40, 60, 60, 80), {}]) });
+  assert.deepEqual(a.map((z) => [z.name, z.paths.length]), [['수진1', 2], ['신흥1', 1], [null, 1], [null, 1]]);
 });
 test('칠하기: 구멍은 빼고, 타일 밖은 자른다', () => {
   const g = new Uint8Array(N * N); paint(g, rect(10, 10, 30, 40, [15, 15, 20, 20]), TY, TX, 1);
