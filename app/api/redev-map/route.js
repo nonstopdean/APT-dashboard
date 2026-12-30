@@ -98,10 +98,16 @@ export async function GET(request) {
   if (!key || !kvReady()) return json({ ok: false, code: 'CONFIG' }, 500, 'no-store');
   const sp = new URL(request.url).searchParams;
   const cron = sp.has('cron');
-  if (sp.has('anchors')) {
-    const L = ['수정구 수진동 963', '수정구 수진동 1298', '수정구 신흥동 4900', '수정구 신흥동 2621', '수정구 신흥동 2573-1', '수정구 신흥동 1132', '수정구 신흥동 10', '수정구 태평동 1180', '수정구 태평동 3309', '수정구 태평동 3740-9', '수정구 수진동 3603', '수정구 산성동 74', '수정구 산성동 1336', '수정구 단대동 48-2', '중원구 상대원동 817', '중원구 상대원동 3910', '중원구 상대원동 1900', '중원구 상대원동 1345-1', '중원구 상대원동 2356-1', '중원구 금광동 4000', '중원구 은행동 2'];
+  if (sp.has('dbg')) { // 임시
     const out = {};
-    for (const a of L) { const r = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`경기 성남시 ${a}`)}`, { headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY || ''}` }, cache: 'no-store' }); const d = (await r.json())?.documents?.[0]; out[a] = d ? [d.address_type, Number(d.y).toFixed(5), Number(d.x).toFixed(5)] : null; }
+    for (const [y, x] of [[14974, 42387], [14978, 42377], [14978, 42378], [14976, 42383]]) {
+      const box = [y * T_LAT, x * T_LNG, (y + 1) * T_LAT, (x + 1) * T_LNG].map((v) => v.toFixed(6));
+      const { f, total } = await ask(key, [...new Set(vworldDomains(request))], box);
+      const c = {}; const js = {}; let len = 0; let cut = 0; const dates = {};
+      f.forEach((q) => { const P = q.properties; const raw = String(P.prpos_area_dstrc_nm_list || ''); len = Math.max(len, raw.length); if ((raw.match(/,/g) || []).length !== (String(P.cnflc_at_nm_list).match(/,/g) || []).length) cut += 1; dates[P.frst_regist_dt] = (dates[P.frst_regist_dt] || 0) + 1; raw.split(',').forEach((n) => { c[n] = (c[n] || 0) + 1; }); if (/정비/.test(raw)) js[P.mnnm + '-' + P.slno] = 1; });
+      out[`${y}_${x}`] = { total, n: f.length, len, cut, dates, names: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 40), js: Object.keys(js).filter((_, i) => i % 40 === 0).slice(0, 12), one: f.filter((q) => ['1900', '3309'].includes(String(q.properties.mnnm).replace(/^0+/, ''))).map((q) => [q.properties.pnu, q.properties.prpos_area_dstrc_nm_list, q.properties.prpos_area_dstrc_code_list]).slice(0, 2) };
+      await new Promise((r) => { setTimeout(r, 300); });
+    }
     return json(out, 200, 'public, s-maxage=600');
   }
   const n = String(sp.get('b') || '').split(',').map(Number);
