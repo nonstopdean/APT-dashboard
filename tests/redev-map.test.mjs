@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { N, T_LAT, T_LNG, tileRange, tileCount, tilesOf, tileId, namesOf, kindOf, paint, toRuns, buildZones, nameZones, noticesOf } from '../lib/redev-map.js';
+import { N, T_LAT, T_LNG, tileRange, tileCount, tilesOf, tileId, namesOf, parcelZone, paint, toRuns, buildZones, nameZones, waitingPins, noticesOf } from '../lib/redev-map.js';
 
 const TY = 14976; const TX = 42377; // 성남 근처 타일
 const rect = (x0, y0, x1, y1, hole) => { // 칸 단위 사각형
@@ -8,7 +8,8 @@ const rect = (x0, y0, x1, y1, hole) => { // 칸 단위 사각형
   const ring = (a, b, c, d) => [p(a, b), p(c, b), p(c, d), p(a, d), p(a, b)];
   return { type: 'MultiPolygon', coordinates: [[ring(x0, y0, x1, y1), ...(hole ? [ring(...hole)] : [])]] };
 };
-const tileFrom = (dx, dy, ...shapes) => { const g = new Uint8Array(N * N); shapes.forEach(([s, v]) => paint(g, s, TY + dy, TX + dx, v)); const o = toRuns(g, 2); return { r: toRuns(g, 1), ...(o.length ? { o } : {}), d: { 수진동: 3 }, reg: '20261201' }; };
+// 모양마다 [사각형, 구역 정보]
+const tileFrom = (dx, dy, ...shapes) => ({ z: shapes.map(([s, z]) => { const g = new Uint8Array(N * N); paint(g, s, TY + dy, TX + dx, 1); return { k: 1, s: '41131', n: null, ...z, r: toRuns(g, 1) }; }), d: { 수진동: 3 }, reg: '20261201' });
 const cells = (runs) => runs.reduce((s, v, i) => s + (i % 2 ? v : 0), 0);
 
 test('지도 범위를 타일로 나누고 가운데부터', () => {
@@ -19,8 +20,22 @@ test('지도 범위를 타일로 나누고 가운데부터', () => {
 test('이름 나누기: 괄호 안 쉼표는 그대로, 접함은 뺌', () => {
   const p = { prpos_area_dstrc_nm_list: '도시지역,허가구역(아파트,연립),정비구역', cnflc_at_nm_list: '포함,포함,접함' };
   assert.deepEqual(namesOf(p), ['도시지역', '허가구역(아파트,연립)']);
-  assert.equal(kindOf(namesOf(p)), 0);
-  assert.equal(kindOf(['정비구역']), 1); assert.equal(kindOf(['주거환경개선지구']), 2); assert.equal(kindOf([]), 0);
+  assert.equal(parcelZone(p), null);
+});
+test('필지의 구역 이름(실제 자료 모양)', () => {
+  const z = (n, c) => parcelZone({ prpos_area_dstrc_nm_list: n, cnflc_at_nm_list: c || n.split(',').map(() => '포함').join() });
+  assert.deepEqual(z('도시지역,정비구역(태평3 재개발 정비구역),지구단위계획구역(태평3 재개발 지구단위계획구역)'), { k: 1, n: '태평3 재개발' });
+  assert.deepEqual(z('정비구역(정비예정구역),지구단위계획구역(상대원3 지구단위계획구역)'), { k: 1, n: '상대원3', e: 1 });
+  assert.deepEqual(z('정비구역,지구단위계획구역(도시환경 중1)'), { k: 1, n: '도시환경 중1' });
+  assert.deepEqual(z('정비구역,정비구역기타'), { k: 1, n: null });
+  assert.equal(z('정비구역,도시지역', '저촉,포함'), null);
+  assert.equal(z('도시지역,지구단위계획구역(어디 지구단위계획구역)'), null);
+  assert.deepEqual(z('도심 공공주택 복합지구(성남금광2)'), { k: 2, n: '성남금광2', t: '도심 공공주택 복합지구' });
+  assert.deepEqual(z('소규모주택정비사업의 사업시행구역(조합설립인가)'), { k: 2, n: null, t: '소규모주택정비사업의 사업시행구역' });
+});
+test('같은 이름은 길로 떨어져도 한 구역, 다른 이름은 붙어 있어도 따로', () => {
+  const a = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 30, 30), { n: '가' }], [rect(36, 10, 50, 30), { n: '가' }], [rect(50, 10, 70, 30), { n: '나' }], [rect(10, 60, 30, 80), {}], [rect(40, 60, 60, 80), {}]) });
+  assert.deepEqual(a.map((z) => [z.name, z.paths.length]), [['가', 2], ['나', 1], [null, 1], [null, 1]]);
 });
 test('칠하기: 구멍은 빼고, 타일 밖은 자른다', () => {
   const g = new Uint8Array(N * N); paint(g, rect(10, 10, 30, 40, [15, 15, 20, 20]), TY, TX, 1);
@@ -29,7 +44,7 @@ test('칠하기: 구멍은 빼고, 타일 밖은 자른다', () => {
 });
 test('두 타일에 걸친 구역은 하나로 이어지고 면적·모양이 맞다', () => {
   const s = rect(80, 20, 130, 60, [90, 30, 100, 40]);
-  const tiles = { [tileId(TY, TX)]: tileFrom(0, 0, [s, 1]), [tileId(TY, TX + 1)]: tileFrom(1, 0, [s, 1]) };
+  const tiles = { [tileId(TY, TX)]: tileFrom(0, 0, [s, {}]), [tileId(TY, TX + 1)]: tileFrom(1, 0, [s, {}]) };
   const [z, ...rest] = buildZones(tiles);
   assert.equal(rest.length, 0); assert.equal(z.partial, false); assert.equal(z.paths.length, 2);
   const m2 = (T_LAT / N) * 110990 * (T_LNG / N) * 111320 * Math.cos((TY * T_LAT * Math.PI) / 180);
@@ -39,15 +54,17 @@ test('두 타일에 걸친 구역은 하나로 이어지고 면적·모양이 �
   assert.equal(z.reg, '20261201');
 });
 test('모르는 타일에 닿으면 partial, 빈 타일이면 아님, 아주 작은 조각은 버림', () => {
-  const t = tileFrom(0, 0, [rect(80, 20, 100, 60), 1], [rect(1, 1, 5, 5), 1], [rect(10, 70, 30, 90), 2]);
+  const t = tileFrom(0, 0, [rect(80, 20, 100, 60), {}], [rect(1, 1, 5, 5), {}], [rect(10, 70, 30, 90), { k: 2 }]);
   const a = buildZones({ [tileId(TY, TX)]: t }); assert.equal(a.length, 2);
   assert.deepEqual(a.map((z) => [z.kind, z.partial]).sort(), [[1, true], [2, false]]);
   assert.equal(buildZones({ [tileId(TY, TX)]: t, [tileId(TY, TX + 1)]: 0 }).find((z) => z.kind === 1).partial, false);
 });
 test('이름 붙이기와 고시 맞추기', () => {
-  const z = nameZones(buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(20, 20, 60, 60), 1]) }), [{ id: 'a', at: [(TY + 0.4) * T_LAT, (TX + 0.4) * T_LNG], keys: ['수진1구역'] }, { id: 'b', at: [37, 127] }, { id: 'c' }])[0];
-  assert.deepEqual(z.known.map((k) => k.id), ['a']);
+  const zs = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(20, 20, 60, 60), { n: '수진1 재개발' }]) });
+  const at = (a, b) => [(TY + a) * T_LAT, (TX + b) * T_LNG];
+  assert.deepEqual(nameZones(zs, [{ id: 'a', at: at(0.4, 0.4) }, { id: 'n', nm: '수진1' }, { id: 'b', at: [37, 127] }, { id: 'c', nm: '수진2' }])[0].known.map((k) => k.id), ['a', 'n']);
+  assert.deepEqual(waitingPins(zs, [{ nm: '수진2', at: at(0.9, 0.9) }, { nm: 'x', at: at(0.5, 0.5) }]).map((p) => p.nm), ['수진2']);
   const items = [{ title: '수진1구역 관리처분' }, { title: '수진2구역 정비' }, { title: '수진동 가로주택정비사업' }];
-  assert.deepEqual(noticesOf(z, items).map((x) => x.title), ['수진1구역 관리처분']);
-  assert.deepEqual(noticesOf({ ...z, known: [] }, items).map((x) => [x.title, x.same]), [['수진동 가로주택정비사업', false]]);
+  assert.deepEqual(noticesOf(['수진1구역'], ['수진동'], items).map((x) => x.title), ['수진1구역 관리처분']);
+  assert.deepEqual(noticesOf([], ['수진동'], items).map((x) => [x.title, x.same]), [['수진동 가로주택정비사업', false]]);
 });

@@ -3,16 +3,16 @@ import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
 import { runPool } from '../../../lib/molit';
 import { makeGate } from '../../../lib/daily-report';
 import {
-  N, T_LAT, T_LNG, MAX_TILES, ASK_TILES, tileRange, tileCount, tilesOf, tileId, blockId, namesOf, kindOf, otherNameOf, onlyTouched, paint, toRuns,
+  N, T_LAT, T_LNG, MAX_TILES, ASK_TILES, tileRange, tileCount, tilesOf, tileId, blockId, parcelZone, paint, toRuns,
 } from '../../../lib/redev-map';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// v356: 재개발 구역 지도. ?b=y0,x0,y1,x1(타일 번호) → { tiles: { 'y_x': 0 | {r,o,d,reg,on,at} }, left }. 받지 못한 타일은 빠져 있다.
+// v356: 재개발 구역 지도. ?b=y0,x0,y1,x1(타일 번호) → { tiles: { 'y_x': 0 | {z,d,reg,at} }, left }. 받지 못한 타일은 빠져 있다.
 // 브이월드 「토지이용계획」 필지 지도(getLandUseWFS)는 한 번에 필지 모양과 지역·지구 이름을 준다(한 번에 1000필지까지).
-// 결과는 Upstash rz:v2:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 2500곳까지(v335 때 차단당함).
+// 결과는 Upstash rz:v3:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 2500곳까지(v335 때 차단당함).
 // ?cron=1 = 성남 수정·중원 원도심에서 오래된 곳부터 새로 읽는다(매일 밤, 약 엿새에 한 바퀴).
 const FRESH_MS = 6 * 86400e3;
 const PER_CALL = 24;
@@ -20,7 +20,7 @@ const PER_CRON = 80;
 const PER_DAY = 2500;
 const SEONGNAM = { swLat: 37.422, neLat: 37.466, swLng: 127.112, neLng: 127.18 };
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
-const bkey = (id) => `rz:v2:${id}`;
+const bkey = (id) => `rz:v3:${id}`;
 let goodDomain = null;
 
 async function ask(key, domains, box) {
@@ -69,26 +69,28 @@ async function readTile(key, domains, gate, y, x, memo) {
       f = f.concat(p.f);
     }
   }
-  const grid = new Uint8Array(N * N); const by = {}; let reg = null; let on = null;
-  const seen = new Set();
+  const grid = new Uint8Array(N * N); const by = {}; let reg = null;
+  const seen = new Set(); const zs = []; const zi = new Map();
   f.forEach((q) => {
     const p = q.properties || {};
     if (seen.has(p.pnu)) return; seen.add(p.pnu);
-    const names = namesOf(p); const kind = kindOf(names);
-    if (!kind) return;
-    paint(grid, q.geometry, y, x, onlyTouched(p) ? 3 : kind);
-    const c = String(p.pnu || '').slice(0, 10); by[c] = by[c] || { n: 0, pt: q.geometry?.coordinates?.flat(2)[0] }; by[c].n += 1;
+    const z = parcelZone(p);
+    if (!z) return;
+    const c = String(p.pnu || '').slice(0, 10); const id = [z.k, c.slice(0, 5), z.n, z.t].join('|');
+    if (!zi.has(id)) { if (zs.length >= 250) return; zi.set(id, zs.length + 1); zs.push({ ...z, s: c.slice(0, 5) }); }
+    if (z.e) zs[zi.get(id) - 1].e = 1;
+    paint(grid, q.geometry, y, x, zi.get(id));
+    by[c] = by[c] || { n: 0, pt: q.geometry?.coordinates?.flat(2)[0] }; by[c].n += 1;
     const r = String(p.frst_regist_dt || '').replace(/\D/g, '').slice(0, 8); if (r.length === 8 && (!reg || r > reg)) reg = r;
-    if (kind === 2) on = otherNameOf(names);
   });
-  const r = toRuns(grid, 1); const o = toRuns(grid, 2); const c3 = toRuns(grid, 3);
-  if (!r.length && !o.length) return { at: Date.now() };
+  const out = zs.map((z, i) => ({ ...z, r: toRuns(grid, i + 1) })).filter((z) => z.r.length);
+  if (!out.length) return { at: Date.now() };
   const d = {};
   for (const [c, v] of Object.entries(by)) {
     // eslint-disable-next-line no-await-in-loop
     const n = await dongName(c, v.pt, memo); if (n) d[n] = (d[n] || 0) + v.n;
   }
-  return { r, ...(o.length ? { o } : {}), ...(c3.length ? { p: c3 } : {}), d, ...(reg ? { reg } : {}), ...(on ? { on } : {}), at: Date.now() };
+  return { z: out, d, ...(reg ? { reg } : {}), at: Date.now() };
 }
 
 export async function GET(request) {
@@ -98,18 +100,6 @@ export async function GET(request) {
   if (!key || !kvReady()) return json({ ok: false, code: 'CONFIG' }, 500, 'no-store');
   const sp = new URL(request.url).searchParams;
   const cron = sp.has('cron');
-  if (sp.has('dbg')) { // 임시
-    const out = {};
-    for (const [y, x] of [[14974, 42387], [14978, 42377], [14978, 42378], [14976, 42383]]) {
-      const box = [y * T_LAT, x * T_LNG, (y + 1) * T_LAT, (x + 1) * T_LNG].map((v) => v.toFixed(6));
-      const { f, total } = await ask(key, [...new Set(vworldDomains(request))], box);
-      const c = {}; const js = {}; let len = 0; let cut = 0; const dates = {};
-      f.forEach((q) => { const P = q.properties; const raw = String(P.prpos_area_dstrc_nm_list || ''); len = Math.max(len, raw.length); if ((raw.match(/,/g) || []).length !== (String(P.cnflc_at_nm_list).match(/,/g) || []).length) cut += 1; dates[P.frst_regist_dt] = (dates[P.frst_regist_dt] || 0) + 1; raw.split(',').forEach((n) => { c[n] = (c[n] || 0) + 1; }); if (/정비/.test(raw)) js[P.mnnm + '-' + P.slno] = 1; });
-      out[`${y}_${x}`] = { total, n: f.length, len, cut, dates, names: Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 40), js: Object.keys(js).filter((_, i) => i % 40 === 0).slice(0, 12), one: f.filter((q) => ['1900', '3309'].includes(String(q.properties.mnnm).replace(/^0+/, ''))).map((q) => [q.properties.pnu, q.properties.prpos_area_dstrc_nm_list, q.properties.prpos_area_dstrc_code_list]).slice(0, 2) };
-      await new Promise((r) => { setTimeout(r, 300); });
-    }
-    return json(out, 200, 'public, s-maxage=600');
-  }
   const n = String(sp.get('b') || '').split(',').map(Number);
   const range = cron ? tileRange(SEONGNAM) : { y0: n[0], x0: n[1], y1: n[2], x1: n[3] };
   const okRange = Object.values(range).every(Number.isInteger) && range.y0 >= 33 / T_LAT && range.y1 <= 39 / T_LAT && range.x0 >= 124 / T_LNG && range.x1 <= 132 / T_LNG
@@ -154,7 +144,7 @@ export async function GET(request) {
       }
     }
     const tiles = {}; let left = 0;
-    list.forEach(([y, x]) => { const t = get(y, x); if (!t) { left += 1; return; } tiles[tileId(y, x)] = t.r || t.o ? t : 0; });
+    list.forEach(([y, x]) => { const t = get(y, x); if (!t) { left += 1; return; } tiles[tileId(y, x)] = t.z ? t : 0; });
     const info = { ok: true, left, paused, asked: Object.keys(fresh).length, ...(Object.keys(why).length ? { why } : {}), ms: Date.now() - t0 };
     if (cron) return json({ ...info, stale: todo.length }, 200, 'no-store');
     return json({ ...info, wide: !may, tiles }, 200, left ? 'no-store' : 'public, s-maxage=1800');
