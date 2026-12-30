@@ -5,6 +5,7 @@ import NaverChoropleth from './NaverChoropleth';
 import KakaoChoropleth from './KakaoChoropleth';
 import PinnedCompareDrawer from './PinnedCompareDrawer';
 import RecentTradesFeed from './RecentTradesFeed';
+import { useRedevMap, RedevCard, RedevStatus } from './RedevLayer';
 import MapFloatPanel, { useContainerBox, useDragPos, clampPos } from './MapFloatPanel';
 import { ymdShort } from '../lib/peak-drop';
 import { classifyListOnly } from '../lib/complex-match';
@@ -58,6 +59,7 @@ export default function MapTab({
   // v222: 주소 끝에 ?map=kakao를 붙이면 네이버 키가 있어도 카카오 대체 지도로 본다(대체 지도 확인용).
   // 첫 렌더는 서버와 같게(네이버) 그리고, 화면에 붙은 뒤에 바꾼다(하이드레이션 불일치 방지).
   const [forceKakao, setForceKakao] = useState(false);
+  const redevMap = useRedevMap(mapViewportBounds); // v356: 재개발 구역
   useEffect(() => {
     try { if (new URLSearchParams(window.location.search).get('map') === 'kakao' && process.env.NEXT_PUBLIC_KAKAO_MAP_KEY) setForceKakao(true); } catch (e) { /* 무시 */ }
   }, []);
@@ -490,6 +492,7 @@ export default function MapTab({
             stations={visibleStations}
             schools={visibleSchoolLocations}
             areaBubbles={areaBubbles}
+            redev={redevMap.layer}
             height="100%"
           />
         ) : process.env.NEXT_PUBLIC_KAKAO_MAP_KEY ? (
@@ -605,6 +608,7 @@ export default function MapTab({
           const tools = [
             ['subway', '🚇', '역', subwayLayerOn, () => setSubwayLayerOn((v) => !v), '지하철역 표시'],
             ['school', '🏫', '학교', schoolLayerOn, () => setSchoolLayerOn((v) => !v), schoolLocationsLoading ? '학교 위치 불러오는 중' : '초·중학교 표시'],
+            ...(process.env.NEXT_PUBLIC_NAVER_MAP_KEY_ID && !forceKakao ? [['redev', '🏚️', '재개발', redevMap.on, redevMap.toggle, '재개발·재건축 정비구역 표시(토지이용계획 필지 기준)']] : []),
             ...(toggleMarketLayer ? [['market', '📊', '시세', marketLayerOn, toggleMarketLayer, '지역 평균 시세 말풍선·색칠(켜면 지도가 조금 무거워져요)']] : []),
           ];
           const card = {
@@ -661,9 +665,11 @@ export default function MapTab({
                   </button>
                 ))}
               </div>
+              {redevMap.on && <RedevStatus map={redevMap} />}
             </div>
           );
         })()}
+        {redevMap.on && <RedevCard map={redevMap} right={selectedApt ? detailInset : 0} />}
 
         {/* v273: 국토부 실거래 서버 장애 안내(최근 5분 안에 주변 구 자료에서 오류를 봤을 때). 닫기 가능 */}
         {molitIssueAt > 0 && Date.now() - molitIssueAt < 300000 && molitIssueAt !== molitDismissed && (

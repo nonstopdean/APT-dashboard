@@ -76,7 +76,7 @@ function pinPriceTextOf(c, mode) {
 export default function NaverChoropleth({
   features, values, colorFor, borderColor, onSelect, height, focusLatLng, complexes, onComplexSelect,
   dongFeatures, dongValues, onZoomTierChange, onViewportChange, onVisibleMarkerCount, onGeocodeStats, onClusterOpen, pinnedKeys, valueFormat, valueNotes, dongValueNotes, stations, schools,
-  pinPriceMode = 'deal', areaBubbles = null,
+  pinPriceMode = 'deal', areaBubbles = null, redev = null,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -1144,6 +1144,35 @@ export default function NaverChoropleth({
       stationMarkersRef.current = [];
     };
   }, [stations]);
+
+  // v356: 재개발 구역 — redev = { zones, pins, sel, onPick }. 구역은 단지 핀 아래에 깔고, 이름표는 이름을 아는 구역에만.
+  const redevRef = useRef([]);
+  const redevPickRef = useRef(null);
+  useEffect(() => { redevPickRef.current = redev?.onPick || null; }, [redev]);
+  useEffect(() => {
+    if (!mapRef.current || !window.naver?.maps || !redev) return undefined;
+    const { maps } = window.naver; const made = [];
+    const safe = (t) => String(t).replace(/[<>&"]/g, '');
+    const label = (lat, lng, text, color, id, dashed) => {
+      const m = new maps.Marker({
+        position: new maps.LatLng(lat, lng), map: mapRef.current, zIndex: 48,
+        icon: { anchor: new maps.Point(0, 0), content: `<div data-redev-label="${safe(id)}" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);background:#fff;border:2px ${dashed ? 'dashed' : 'solid'} ${color};color:${color};border-radius:8px;padding:2px 7px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 1px 5px rgba(0,0,0,.25);cursor:pointer;">${safe(text)}</div>` },
+      });
+      maps.Event.addListener(m, 'click', () => redevPickRef.current?.(id)); made.push(m);
+    };
+    redev.zones.forEach((z) => {
+      const on = redev.sel === z.id; const weak = z.expected && !z.known.length;
+      const poly = new maps.Polygon({
+        map: mapRef.current, paths: z.paths.map((r) => r.map(([a, b]) => new maps.LatLng(a, b))), clickable: true, zIndex: 2,
+        fillColor: z.color, fillOpacity: on ? 0.42 : weak ? 0.12 : 0.24, strokeColor: z.color, strokeOpacity: 0.9, strokeWeight: on ? 3 : 1.5, strokeStyle: weak ? 'shortdash' : 'solid',
+      });
+      maps.Event.addListener(poly, 'click', () => redevPickRef.current?.(z.id)); made.push(poly);
+      if (z.label) label(z.center.lat, z.center.lng, z.label, z.color, z.id, false);
+    });
+    redev.pins.forEach((p) => label(p.at[0], p.at[1], `${p.name} · 새로 지정`, p.color, p.id, true));
+    redevRef.current = made;
+    return () => { made.forEach((m) => m.setMap(null)); redevRef.current = []; };
+  }, [redev]);
 
   // 학교 레이어 — 역과 같은 방식: 화면 범위 안의 학교만 부모가 넘겨주면 그대로 그린다.
   useEffect(() => {

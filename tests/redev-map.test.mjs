@@ -59,6 +59,12 @@ test('모르는 타일에 닿으면 partial, 빈 타일이면 아님, 아주 작
   assert.deepEqual(a.map((z) => [z.kind, z.partial]).sort(), [[1, true], [2, false]]);
   assert.equal(buildZones({ [tileId(TY, TX)]: t, [tileId(TY, TX + 1)]: 0 }).find((z) => z.kind === 1).partial, false);
 });
+test('이름 없는 조각은 기준 위치들로 한 구역이 된다', () => {
+  const zs = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 40, 40), {}], [rect(50, 10, 60, 40), {}], [rect(70, 10, 80, 40), {}]) });
+  const at = (a, b) => [(TY + a) * T_LAT, (TX + b) * T_LNG];
+  const r = nameZones(zs, [{ id: 'x', at: [at(0.2, 0.2), at(0.2, 0.55)] }]);
+  assert.equal(r.length, 2); assert.equal(r[0].paths.length, 2); assert.equal(r[0].area, zs[0].area + zs[1].area); assert.ok(r[0].has(...at(0.2, 0.55)));
+});
 test('이름 붙이기와 고시 맞추기', () => {
   const zs = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(20, 20, 60, 60), { n: '수진1 재개발' }]) });
   const at = (a, b) => [(TY + a) * T_LAT, (TX + b) * T_LNG];

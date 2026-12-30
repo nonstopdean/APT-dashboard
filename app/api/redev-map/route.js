@@ -12,12 +12,12 @@ export const maxDuration = 60;
 
 // v356: 재개발 구역 지도. ?b=y0,x0,y1,x1(타일 번호) → { tiles: { 'y_x': 0 | {z,d,reg,at} }, left }. 받지 못한 타일은 빠져 있다.
 // 브이월드 「토지이용계획」 필지 지도(getLandUseWFS)는 한 번에 필지 모양과 지역·지구 이름을 준다(한 번에 1000필지까지).
-// 결과는 Upstash rz:v3:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 2500곳까지(v335 때 차단당함).
+// 결과는 Upstash rz:v3:<블록>(타일 8×8)에 두고 6일 지나면 다시 묻는다. 몰아 부르지 않게 한 번에 24곳·하루 4000곳까지(v335 때 차단당함).
 // ?cron=1 = 성남 수정·중원 원도심에서 오래된 곳부터 새로 읽는다(매일 밤, 약 엿새에 한 바퀴).
 const FRESH_MS = 6 * 86400e3;
 const PER_CALL = 24;
 const PER_CRON = 80;
-const PER_DAY = 2500;
+const PER_DAY = 4000;
 const SEONGNAM = { swLat: 37.422, neLat: 37.466, swLng: 127.112, neLng: 127.18 };
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
 const bkey = (id) => `rz:v3:${id}`;
@@ -145,6 +145,8 @@ export async function GET(request) {
     }
     const tiles = {}; let left = 0;
     list.forEach(([y, x]) => { const t = get(y, x); if (!t) { left += 1; return; } tiles[tileId(y, x)] = t.z ? t : 0; });
+    // 같은 묶음에 저장돼 있는 이웃 칸도 같이 준다(구역이 화면 끝에서 덜 잘린다)
+    blocks.forEach((b) => Object.entries(saved[bkey(b)] || {}).forEach(([k, t]) => { tiles[k] = t?.z ? t : 0; }));
     const info = { ok: true, left, paused, asked: Object.keys(fresh).length, ...(Object.keys(why).length ? { why } : {}), ms: Date.now() - t0 };
     if (cron) return json({ ...info, stale: todo.length }, 200, 'no-store');
     return json({ ...info, wide: !may, tiles }, 200, left ? 'no-store' : 'public, s-maxage=1800');
