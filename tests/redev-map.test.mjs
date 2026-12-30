@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { N, T_LAT, T_LNG, tileRange, tileCount, tilesOf, tileId, namesOf, parcelZone, paint, toRuns, buildZones, nameZones, waitingPins, noticesOf } from '../lib/redev-map.js';
+import { N, T_LAT, T_LNG, tileRange, tileCount, tilesOf, tileId, namesOf, parcelZone, realName, paint, toRuns, buildZones, nameZones, waitingPins, noticesOf } from '../lib/redev-map.js';
 
 const TY = 14976; const TX = 42377; // 성남 근처 타일
 const rect = (x0, y0, x1, y1, hole) => { // 칸 단위 사각형
@@ -32,6 +32,10 @@ test('필지의 구역 이름(실제 자료 모양)', () => {
   assert.equal(z('도시지역,지구단위계획구역(어디 지구단위계획구역)'), null);
   assert.deepEqual(z('도심 공공주택 복합지구(성남금광2)'), { k: 2, n: '성남금광2', t: '도심 공공주택 복합지구' });
   assert.deepEqual(z('소규모주택정비사업의 사업시행구역(조합설립인가)'), { k: 2, n: null, t: '소규모주택정비사업의 사업시행구역' });
+});
+test('부서 메모·일반 말은 구역 이름이 아니다(서울 실제 자료)', () => {
+  ['주택재개발:주택과', '주택재건축:주택과', '행위제한', '예정지구', '도시환경', '소규모재건축사업', '재건축', '석관지구중심 자세한 사항 도시계획과 문의', null].forEach((n) => assert.equal(realName(n), null, String(n)));
+  ['태평3 재개발', '도시환경 중1', '재개발 산성', '성지궁전', '장위10', '신흥1 재개발', '한남3 재정비촉진'].forEach((n) => assert.equal(realName(n), n));
 });
 test('같은 이름은 길로 떨어져도 한 구역, 다른 이름은 붙어 있어도 따로', () => {
   const a = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 30, 30), { n: '가' }], [rect(36, 10, 50, 30), { n: '가' }], [rect(50, 10, 70, 30), { n: '나' }], [rect(10, 60, 30, 80), {}], [rect(40, 60, 60, 80), {}]) });
