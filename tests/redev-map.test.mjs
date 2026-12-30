@@ -59,6 +59,12 @@ test('모르는 타일에 닿으면 partial, 빈 타일이면 아님, 아주 작
   assert.deepEqual(a.map((z) => [z.kind, z.partial]).sort(), [[1, true], [2, false]]);
   assert.equal(buildZones({ [tileId(TY, TX)]: t, [tileId(TY, TX + 1)]: 0 }).find((z) => z.kind === 1).partial, false);
 });
+test('딸려 온 가는 도로 띠는 걷어 내고, 원래 가는 구역은 둔다', () => {
+  const [z] = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 50, 50), { n: '가' }], [rect(50, 20, 90, 24), { n: '가' }]) });
+  assert.ok(z.has((TY + 0.3) * T_LAT, (TX + 0.3) * T_LNG)); assert.ok(z.has((TY + 0.102) * T_LAT, (TX + 0.102) * T_LNG));
+  assert.ok(!z.has((TY + 0.22) * T_LAT, (TX + 0.7) * T_LNG));
+  assert.equal(buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 20, 90, 24), { n: '나' }]) }).length, 1);
+});
 test('이름 없는 조각은 기준 위치들로 한 구역이 된다', () => {
   const zs = buildZones({ [tileId(TY, TX)]: tileFrom(0, 0, [rect(10, 10, 40, 40), {}], [rect(50, 10, 60, 40), {}], [rect(70, 10, 80, 40), {}]) });
   const at = (a, b) => [(TY + a) * T_LAT, (TX + b) * T_LNG];

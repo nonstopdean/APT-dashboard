@@ -88,7 +88,7 @@ export function RedevCard({ map, right = 0 }) {
   const notes = map.items ? noticesOf(keys, z.dongs, map.items).slice(0, 4) : null;
   const small = { fontSize: 11, color: PALETTE.textMuted, lineHeight: 1.55 };
   const head = { fontSize: 12, fontWeight: 800, margin: '10px 0 3px', color: PALETTE.textPrimary };
-  const type = pin ? '정비구역(새로 지정)' : z.kind === 2 ? z.type : z.expected ? '정비예정구역으로 적힌 곳' : '정비구역';
+  const type = pin ? '정비구역(새로 지정)' : z.kind === 2 ? z.type : z.expected && !known.some((k) => k.stage > 0) ? '정비예정구역으로 적힌 곳' : '정비구역';
   return (
     <div data-redev-card="1" className="redev-card" style={{ position: 'absolute', left: 14, bottom: 90, zIndex: 30, width: 'min(330px, calc(100% - 28px))', maxHeight: 'min(52%, 420px)', overflowY: 'auto', boxSizing: 'border-box', background: '#fff', border: `1px solid ${PALETTE.border}`, borderTop: `4px solid ${z.color}`, borderRadius: 12, padding: '10px 14px 12px', boxShadow: '0 8px 28px rgba(15,30,61,0.22)', marginRight: right, overflowWrap: 'anywhere' }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
@@ -113,7 +113,7 @@ export function RedevCard({ map, right = 0 }) {
       {map.seongnam && (
         <div data-redev-notices="1">
           <div style={head}>📢 성남시청 최근 고시</div>
-          {notes === null ? <div style={small}>불러오는 중…</div> : !notes.length ? <div style={small}>최근 모아 둔 고시 중에는 없어요.</div> : notes.map((x) => (
+          {notes === null ? <div style={small}>불러오는 중…</div> : !notes.length ? <div style={small}>이 사이트가 모아 둔 고시(2026년 10월부터) 중에는 없어요.</div> : notes.map((x) => (
             <a key={x.id} href={x.url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: 12, lineHeight: 1.5, color: PALETTE.accentDark, marginBottom: 3 }}>{x.date.replace(/-/g, '.')} {x.title}{!x.same && <span style={small}> (같은 동의 고시, 이 구역 것이 아닐 수 있어요)</span>}</a>
           ))}
         </div>
