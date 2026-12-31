@@ -64,7 +64,35 @@ async function probe(serviceKey, ym) {
 }
 
 // v262: ?burst=1 이면 경기 24곳을 한꺼번에(크론처럼 몰아서) 물어 초당 요청 한도에 걸리는지 본다.
+// v362: 행정구역 개편(광주·전남·인천) 뒤 바깥 자료가 지역을 어떻게 적는지. 고정된 질문만 하고 주소 이름·코드·건수만 돌려준다.
+async function renamedProbe() {
+  const kakao = (process.env.KAKAO_REST_API_KEY || '').trim(); const school = (process.env.SCHOOL_LOCATION_API_KEY || '').trim();
+  const molit = (process.env.MOLIT_SERVICE_KEY || '').trim(); const rone = (process.env.RONE_SERVICE_KEY || '').trim();
+  const get = async (url, headers) => { try { const r = await fetch(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(9000) }); return r.ok ? await r.json() : { http: r.status }; } catch (e) { return { http: 0 }; } };
+  const qs = ['광주 동구 월남동 638', '전남광주 동구 월남동 638', '전남광주통합특별시 동구 월남동 638', '광주광역시 광산구 우산동', '전남 여수시 시전동 243', '여수시 시전동', '전라남도 무안군 일로읍 오룡리', '인천 서구 신현동 304-1', '인천 서해구 신현동 304-1', '인천 신현동 304-1', '인천광역시 서구 당하동', '인천 검단구 당하동', '인천 중구 신흥동3가 7-235', '인천 제물포구 신흥동3가 7-235', '인천 신흥동3가 7-235', '인천 동구 송현동 154', '인천 영종구 운서동'];
+  const address = {};
+  await Promise.all(qs.map(async (q) => {
+    const j = await get(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(q)}&size=3`, { Authorization: `KakaoAK ${kakao}` });
+    address[q] = j.documents ? j.documents.map((d) => [d.address_name, d.address?.address_name, d.address?.b_code, d.road_address?.address_name]) : j;
+  }));
+  const schools = {};
+  await Promise.all(['광주광역시', '전라남도', '전남광주통합특별시', '전남광주특별시', '전남광주', '전라남도광주'].map(async (n) => {
+    const j = await get(`https://api.data.go.kr/openapi/tn_pubr_public_elesch_mskul_lc_api?serviceKey=${school}&pageNo=1&numOfRows=2&type=json&cddcNm=${encodeURIComponent(`${n}교육청`)}`);
+    const b = j.body || j.response?.body; schools[n] = b ? [b.totalCount, [].concat(b.items?.item || b.items || []).slice(0, 1).map((r) => [r.cddcNm, r.edcSport, r.lnmadr])] : (j.http ?? 'none');
+  }));
+  const lists = {};
+  await Promise.all(['28110', '28125', '28155', '28275', '28290', '29110', '12210', '12130'].map(async (c) => {
+    const j = await get(`https://apis.data.go.kr/1613000/AptListService4/getSigunguAptList4?serviceKey=${encodeURIComponent(molit)}&sigunguCode=${c}&pageNo=1&numOfRows=1&_type=json`);
+    const b = j.response?.body; lists[c] = b ? [b.totalCount, [].concat(b.items || []).slice(0, 1).map((x) => [x.as1, x.as2, x.as3, x.bjdCode])] : (j.http ?? 'none');
+  }));
+  const now = new Date(); const ym = `${now.getFullYear()}${String(now.getMonth()).padStart(2, '0')}`;
+  const j = await get(`https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do?KEY=${encodeURIComponent(rone)}&Type=json&pIndex=1&pSize=1000&STATBL_ID=A_2024_00060&DTACYCLE_CD=MM&ITM_ID=100001&START_WRTTIME=${ym}&END_WRTTIME=${ym}`);
+  const rows = j.SttsApiTblData?.[1]?.row || [];
+  return { address, schools, lists, rone: rows.length ? rows.filter((r) => /인천|광주|전남/.test(r.CLS_FULLNM || r.CLS_NM)).map((r) => [r.CLS_ID, r.CLS_FULLNM || r.CLS_NM]) : (j.RESULT?.CODE || j.http || 'none'), roneYm: ym };
+}
+
 export async function GET(request) {
+  if (new URL(request.url).searchParams.get('renamed') === '1') return Response.json(await renamedProbe(), { headers: { 'Cache-Control': 'public, s-maxage=600' } });
   const serviceKey = (process.env.MOLIT_SERVICE_KEY || '').trim();
   if (!serviceKey) return Response.json({ error: '서버 설정이 필요해요.' }, { status: 500 });
   const sp = new URL(request.url).searchParams;
