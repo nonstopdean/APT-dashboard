@@ -5,6 +5,7 @@ import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan, fmtYm } from '../lib/region-brief';
 import { redevCost } from '../lib/redev-compare';
 import { REGION_GROUPS } from '../lib/regions';
+import { withNewName } from '../lib/region-rename';
 import MyHomes from './MyHomes';
 import BuildingCheck from './BuildingCheck';
 
@@ -123,7 +124,7 @@ export default function RedevCompare({ selected = [], styles }) {
           <select value={inChips ? '' : code} onChange={(e) => { if (e.target.value) pickCode(e.target.value); }} data-redev-region="1" aria-label="다른 시·군·구 고르기"
             style={{ ...styles.select, width: 'auto', maxWidth: 190, fontSize: 12 }}>
             <option value="">다른 지역 고르기</option>
-            {REGION_GROUPS.map((g) => <optgroup key={g.sido} label={g.sido}>{g.items.map((it) => <option key={it.code} value={it.code}>{it.name}</option>)}</optgroup>)}
+            {REGION_GROUPS.map((g) => <optgroup key={g.sido} label={g.sido}>{g.items.map((it) => <option key={it.code} value={it.code}>{withNewName(it.code, it.name)}</option>)}</optgroup>)}
           </select>
         </div>
         <a href={/^4113/.test(code) ? 'https://wooriga.kr/explore?at=37.44300%2C127.14500%2C14.0' : 'https://wooriga.kr/explore'} target="_blank" rel="noopener noreferrer" data-redev-map="1"

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PALETTE, labelFor } from '../lib/ui-helpers';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { REGION_GROUPS } from '../lib/regions';
+import { withNewName } from '../lib/region-rename';
 import { fetchBuilding } from '../lib/building-fetch';
 import { ageYears, lotOf, hoName } from '../lib/building';
 import { TAX_AS_OF, isMetro } from '../lib/acq-tax';
@@ -70,7 +71,7 @@ function Editor({ h, region, auto, broker, onChange, onRemove, onClose }) {
         <label style={{ fontSize: 12, color: PALETTE.textSecondary, minWidth: 0 }}>지역
           <select value={h.code} onChange={set('code')} data-myhome-input="code" style={{ ...input, marginTop: 3 }}>
             <option value="">고르기</option>
-            {REGIONS.map((g) => <optgroup key={g.sido} label={g.sido}>{g.items.map((it) => <option key={it.code} value={it.code}>{it.name}</option>)}</optgroup>)}
+            {REGIONS.map((g) => <optgroup key={g.sido} label={g.sido}>{g.items.map((it) => <option key={it.code} value={it.code}>{withNewName(it.code, it.name)}</option>)}</optgroup>)}
           </select>
         </label>
         {h.kind === 'villa' && (

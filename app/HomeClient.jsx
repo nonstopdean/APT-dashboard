@@ -10,6 +10,8 @@ import {
 } from 'recharts';
 import { RefreshCw, TrendingUp, TrendingDown, AlertCircle, X, Building2, ChevronLeft, ChevronRight, Home as HomeIcon, Map as MapIcon, LayoutDashboard, GitCompare, Menu } from 'lucide-react';
 import { REGION_GROUPS, regionLabel, SIDO_AGGREGATES, isSidoAggregate, expandRegionCode, isRegulatedByCode } from '../lib/regions';
+import { withNewName } from '../lib/region-rename';
+import { searchRegions } from '../lib/region-search';
 import { fetchDongGeoForSido, normalizeDongName } from '../lib/dong-geo';
 import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { nearestStation, allStations } from '../lib/subway';
@@ -3278,6 +3280,7 @@ export default function HomeClient() {
   const [tradeUpTargetPrice, setTradeUpTargetPrice] = useState('');
   const [sidebarDrillSido, setSidebarDrillSido] = useState(null);
   const [regionSearch, setRegionSearch] = useState('');
+  const sidebarHits = useMemo(() => searchRegions(REGION_GROUPS, SIDO_AGGREGATES, regionSearch, 8), [regionSearch]);
   const [focusLatLng, setFocusLatLng] = useState(null);
 
   const codeToLatLng = useMemo(() => {
@@ -3927,6 +3930,17 @@ export default function HomeClient() {
 
           {!sidebarDrillSido ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              {/* v367: 구·시 이름으로도 찾는다(예전엔 시·도 이름만 걸러서 "강남"을 적으면 아무것도 안 나왔다) */}
+              {sidebarHits.map((h) => (
+                <div
+                  key={h.code}
+                  data-sidebar-hit={h.code}
+                  onClick={() => { addRegionAndFetch(h.code); setRegionSearch(''); }}
+                  style={{ ...styles.toggleBtn(selected.includes(h.code)), gridColumn: '1 / -1', padding: '8px 6px', fontSize: 12.5 }}
+                >
+                  {h.label}
+                </div>
+              ))}
               {REGION_GROUPS
                 .filter((g) => !regionSearch || g.sido.includes(regionSearch))
                 .map((g) => (
@@ -3974,14 +3988,14 @@ export default function HomeClient() {
                   ) : null;
                 })()}
                 {(REGION_GROUPS.find((g) => g.sido === sidebarDrillSido)?.items || [])
-                  .filter((it) => !regionSearch || it.name.includes(regionSearch))
+                  .filter((it) => !regionSearch || withNewName(it.code, it.name).includes(regionSearch))
                   .map((it) => (
                     <div
                       key={it.code}
                       onClick={() => addRegionAndFetch(it.code)}
                       style={{ ...styles.toggleBtn(selected.includes(it.code)), padding: '7px 2px', fontSize: 11.5 }}
                     >
-                      {it.name}
+                      {withNewName(it.code, it.name)}
                     </div>
                   ))}
               </div>

@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import { X } from 'lucide-react';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
+import { withNewName } from '../lib/region-rename';
 import {
   PALETTE, fmtPct, fmtManwon, fmtWon, labelFor, monthLabel,
 } from '../lib/ui-helpers';
@@ -109,7 +110,7 @@ export default function MarketTab({
               <optgroup key={g.sido} label={g.sido}>
                 {agg && <option key={agg.code} value={agg.code}>{agg.name}</option>}
                 {g.items.map((it) => (
-                  <option key={it.code} value={it.code}>{it.name}</option>
+                  <option key={it.code} value={it.code}>{withNewName(it.code, it.name)}</option>
                 ))}
               </optgroup>
             );
