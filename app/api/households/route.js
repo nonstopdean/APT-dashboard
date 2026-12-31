@@ -1,6 +1,7 @@
 import { publicError } from '../../../lib/safe-error';
 import { REGION_GROUPS } from '../../../lib/regions';
 import { kvReady, kvGet, kvMSet } from '../../../lib/kv';
+import { addressPrefixes, dongOfAddress } from '../../../lib/household-match';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,15 +16,25 @@ const MIN_HOUSEHOLDS = 20;
 const PER_PAGE = 1000;
 const MAX_PAGES = 12;
 
-function regionPrefix(code) {
+function regionOf(code) {
   for (const g of REGION_GROUPS) {
     const it = g.items.find((x) => x.code === code);
-    if (it) return `${g.sido} ${it.name}`;
+    if (it) return { sido: g.sido, name: it.name };
   }
   return null;
 }
 
-async function fetchRows(serviceKey, prefix) {
+// v361: 수원·성남처럼 시 안에 구가 있는 곳은 주소가 우리 이름("수원시 장안구")과 달라 전부 0건이었다 → 넓게 찾고 주소로 고른다.
+async function fetchRows(serviceKey, region) {
+  for (const prefix of addressPrefixes(region.sido, region.name)) {
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await fetchPrefix(serviceKey, prefix, region);
+    if (rows.length) return rows;
+  }
+  return [];
+}
+
+async function fetchPrefix(serviceKey, prefix, region) {
   const out = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const url = `https://api.odcloud.kr/api/15106861/v1/uddi:46a20910-19aa-462e-ba09-e897b77d0e76`
@@ -38,17 +49,16 @@ async function fetchRows(serviceKey, prefix) {
     const rows = Array.isArray(json?.data) ? json.data : [];
     rows.forEach((r) => {
       const address = String(r['주소'] || '');
-      if (!address.startsWith(`${prefix} `)) return;
+      const dong = dongOfAddress(address, region.sido, region.name);
       const households = parseInt(String(r['세대수'] ?? '').replace(/[^0-9]/g, ''), 10);
       if (!Number.isFinite(households) || households < MIN_HOUSEHOLDS) return;
-      const dong = address.slice(prefix.length + 1).split(/\s+/)[0] || '';
       const names = [r['단지명_공시가격'], r['단지명_건축물대장'], r['단지명_도로명주소']]
         .filter(Boolean).map((n) => String(n).trim());
       if (!dong || names.length === 0) return;
       const year = parseInt(String(r['사용승인일'] || '').slice(0, 4), 10) || null;
       out.push([dong, households, year, [...new Set(names)].join('|')]);
     });
-    const total = Number(json?.totalCount ?? json?.matchCount ?? 0);
+    const total = Number(json?.matchCount ?? json?.totalCount ?? 0);
     if (rows.length < PER_PAGE || (total && page * PER_PAGE >= total)) break;
   }
   return out;
@@ -57,8 +67,8 @@ async function fetchRows(serviceKey, prefix) {
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const code = (searchParams.get('code') || '').trim();
-  const prefix = /^\d{5}$/.test(code) ? regionPrefix(code) : null;
-  if (!prefix) return Response.json({ error: '올바른 구 코드가 필요합니다.' }, { status: 400 });
+  const region = /^\d{5}$/.test(code) ? regionOf(code) : null;
+  if (!region) return Response.json({ error: '올바른 구 코드가 필요합니다.' }, { status: 400 });
 
   const serviceKey = (process.env.MOLIT_SERVICE_KEY || '').trim();
   if (!serviceKey) {
@@ -70,7 +80,7 @@ export async function GET(request) {
       const cached = await kvGet(`${KEY_PREFIX}${code}`);
       if (cached && Array.isArray(cached.rows)) return Response.json({ rows: cached.rows, cached: true });
     }
-    const rows = await fetchRows(serviceKey, prefix);
+    const rows = await fetchRows(serviceKey, region);
     // 0건이면 저장하지 않는다(일시적인 오류일 수 있으므로 다음에 다시 받게).
     if (rows.length && kvReady()) await kvMSet([[`${KEY_PREFIX}${code}`, { rows, at: Date.now() }]]);
     return Response.json({ rows, cached: false });

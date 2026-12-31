@@ -11,6 +11,7 @@ import {
 import { RefreshCw, TrendingUp, TrendingDown, AlertCircle, X, Building2, ChevronLeft, ChevronRight, Home as HomeIcon, Map as MapIcon, LayoutDashboard, GitCompare, Menu } from 'lucide-react';
 import { REGION_GROUPS, regionLabel, SIDO_AGGREGATES, isSidoAggregate, expandRegionCode, isRegulatedByCode } from '../lib/regions';
 import { fetchDongGeoForSido, normalizeDongName } from '../lib/dong-geo';
+import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { nearestStation, allStations } from '../lib/subway';
 import { SIDO_REGIONS, roneRegionLabel } from '../lib/rone-regions';
 import { parseSearchQuery } from '../lib/search-parse';
@@ -2235,31 +2236,9 @@ export default function HomeClient() {
     })();
     return undefined; // 받은 결과는 버리지 않는다(구마다 한 번만 묻기 때문)
   }, [listHH, hhWanted, detailOpen, selectedApt, complexCompare, mapComplexes]);
-  const hhIndex = useMemo(() => {
-    const idx = new Map(); // `${구}|${동}` -> [{ h, names }]
-    Object.entries(hhData).forEach(([code, rows]) => rows.forEach(([d, h, , names]) => {
-      const k = `${code}|${normalizeDongName(d)}`;
-      if (!idx.has(k)) idx.set(k, []);
-      idx.get(k).push({ h, names: String(names).split('|').map(normalizeComplexName) });
-    }));
-    return idx;
-  }, [hhData]);
-  // undefined = 그 구를 아직 안 받음(거르지 않는다), null = 받았지만 못 찾음
-  const householdsOf = (regionCode, dong, apt) => {
-    if (!hhData[regionCode]) return undefined;
-    const list = hhIndex.get(`${regionCode}|${normalizeDongName(dong)}`) || [];
-    const n = normalizeComplexName(apt);
-    if (!n) return null;
-    // v213: 대표 이름(공시가격 단지명)이 같은 것이 하나면 그것, 아니면 다른 이름까지 봐서 하나일 때만.
-    // "현대아파트"처럼 같은 동에 후보가 여럿이면 모른다고 본다(예전엔 가장 큰 값을 골라 틀릴 수 있었다).
-    const primary = list.filter((r) => r.names[0] === n);
-    if (primary.length === 1) return primary[0].h;
-    const exact = list.filter((r) => r.names.includes(n));
-    if (exact.length === 1) return exact[0].h;
-    if (exact.length > 1) return null;
-    const partial = list.filter((r) => r.names.some((x) => x.length >= 2 && (x.includes(n) || n.includes(x))));
-    return partial.length === 1 ? partial[0].h : null;
-  };
+  const hhIndex = useMemo(() => new Map(Object.entries(hhData).map(([code, rows]) => [code, indexHouseholds(rows)])), [hhData]);
+  // undefined = 그 구를 아직 안 받음(거르지 않는다), null = 받았지만 못 찾음. 찾는 규칙은 lib/household-match.js
+  const householdsOf = (regionCode, dong, apt) => (hhIndex.has(regionCode) ? findHouseholds(hhIndex.get(regionCode), dong, apt) : undefined);
   // v216: 단지 상세 "입지 요약"(가장 가까운 역·초등학교 거리, 세대수). 세대수는 단지 식별정보를 받았으면 그것, 아니면 기본정보.
   const locSummary = selectedApt ? (() => {
     const { regionCode, dong, apt } = selectedApt;
