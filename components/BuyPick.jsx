@@ -12,6 +12,7 @@ import { nearestStation } from '../lib/subway';
 import { nearestOf } from '../lib/place-info';
 import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { newHome, cleanHomes, HOMES_KEY, MAX_HOMES } from '../lib/my-homes';
+import VillaPicks from './VillaPicks';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { TAX_AS_OF } from '../lib/acq-tax';
 import {
@@ -137,7 +138,7 @@ export default function BuyPick({ styles }) {
     });
     setAdded({});
     setStep('');
-    setRes({ rows: rankPicks(done), matched, permitSkipped, failed, q, week: weekly?.weekDesc, ym: prices?.ym, weight: PREFS[q.pref][1] });
+    setRes({ now, rows: rankPicks(done), matched, permitSkipped, failed, q, week: weekly?.weekDesc, ym: prices?.ym, weight: PREFS[q.pref][1] });
     setTimeout(() => resultRef.current?.scrollIntoView({ block: 'start' }), 60);
   };
 
@@ -266,8 +267,9 @@ export default function BuyPick({ styles }) {
               </details>
             </>
           )}
+          <VillaPicks q={res.q} now={res.now} />
           <p style={{ ...small, marginTop: 12 }}>
-            아파트만 봐요(재개발 빌라는 비교 → 「재개발 vs 아파트」). 집값은 같은 면적의 마지막 거래 3건 중간값이고, 거래가 1건뿐인 집과 예산의 절반이 안 되는 집은 뺐어요. 전세를 끼고 사는 경우와 정책대출은 계산에 없어요. 세대수·역·학교는 조건으로 거르기만 하고 점수에는 넣지 않아요. 학군·층·향은 보지 않아요.
+            점수는 아파트에만 매겨요. 아파트 집값은 같은 면적의 마지막 거래 3건 중간값이고, 거래가 1건뿐인 집과 예산의 절반이 안 되는 집은 뺐어요. 전세를 끼고 사는 경우와 정책대출은 계산에 없어요. 세대수·역·학교는 조건으로 거르기만 하고 점수에는 넣지 않아요. 학군·층·향은 보지 않아요.
             대출 한도({LOAN_AS_OF} 기준)와 세금({TAX_AS_OF} 기준)은 어림값이니 계약 전에 은행과 구청에 확인하세요. 자료: 부동산원 주간({res.week || '-'})·월간({res.ym || '-'}), 국토부 실거래.
           </p>
         </div>
