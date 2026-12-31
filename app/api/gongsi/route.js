@@ -1,8 +1,8 @@
 import { publicError } from '../../../lib/safe-error';
 import { searchPnu, fetchApartHousingPrice } from '../../../lib/vworld';
-import { regionLabel } from '../../../lib/regions';
+import { fullRegionName } from '../../../lib/regions';
 import { dong10Of } from '../../../lib/land-use';
-import { pnuOf } from '../../../lib/redev-compare';
+import { pnuOf, pnuInRegion } from '../../../lib/redev-compare';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,9 +27,10 @@ export async function GET(request) {
   }
 
   try {
-    const address = `${regionLabel(regionCode)} ${dong} ${jibun}`;
-    // v363: 브이월드가 옛 구 이름(인천 중구·동구·서구)을 못 찾으면 카카오의 법정동 코드로 만든다
-    const pnu = (await searchPnu(vworldKey, address)) || pnuOf(await dong10Of(regionCode, dong).catch(() => null), jibun);
+    const address = `${fullRegionName(regionCode)} ${dong} ${jibun}`;
+    // v363: 같은 이름의 구가 다른 도시에도 있어 그 구의 번호만 쓰고, 못 찾으면(인천 옛 중구·동구·서구) 카카오의 법정동 코드로 만든다
+    const found = await searchPnu(vworldKey, address);
+    const pnu = pnuInRegion(found, regionCode) ? found : pnuOf(await dong10Of(regionCode, dong).catch(() => null), jibun);
     if (!pnu) {
       return Response.json({ error: '주소로 고유번호(PNU)를 찾지 못했습니다.', address });
     }

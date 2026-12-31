@@ -3,7 +3,7 @@ import { normalizeHouse } from '../../../lib/house-trades';
 import { fetchHouseMonth } from '../../../lib/house-fetch';
 import { fetchLandUse } from '../../../lib/vworld';
 import { makeGate } from '../../../lib/daily-report';
-import { regionLabel } from '../../../lib/regions';
+import { regionLabel, fullRegionName, fullRegionName } from '../../../lib/regions';
 import { LU_TTL, ASK_GAP_MS, PAUSE_KEY, luKey, vworldDomains } from '../../../lib/land-use';
 import { lastCompleteYm } from '../../../lib/market-change';
 import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
@@ -79,7 +79,7 @@ export async function GET(request) {
     if (/^\d{10}$/.test(String(s?.c || ''))) { dong10[d] = s.c; return null; }
     if (!kakaoKey) { count('DONG_NO_KEY'); return null; }
     try {
-      const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`${regionLabel(code)} ${d}`)}&size=30`, {
+      const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(`${fullRegionName(code)} ${d}`)}&size=30`, {
         headers: { Authorization: `KakaoAK ${kakaoKey}` }, cache: 'no-store', signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) { count('DONG_FETCH'); return null; }

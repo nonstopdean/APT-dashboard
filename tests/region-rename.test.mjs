@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { toOldAddress, roneParts, meanOf, isInSido, eduSido } from '../lib/region-rename.js';
 import { pickPlace, placeContextOf } from '../lib/geocode-pick.js';
 import { parseKakaoAddress } from '../lib/complex-search.js';
-import { dongCodeOf } from '../lib/redev-compare.js';
+import { dongCodeOf, pnuInRegion } from '../lib/redev-compare.js';
+import { fullRegionName } from '../lib/regions.js';
 import { matchWeekly } from '../lib/region-brief.js';
 
 test('새 주소 → 옛 이름', () => {
@@ -50,4 +51,11 @@ test('평균과 교육청', () => {
   assert.equal(meanOf([1, 3]), 2); assert.equal(meanOf([1, null]), null);
   assert.deepEqual([roneParts('서울', '중구'), eduSido('전라남도'), eduSido('경기도')], [null, '전남광주통합특별시', '경기도']);
   assert.deepEqual([isInSido('전남광주통합특별시 북구 용봉동 1', '광주광역시'), isInSido('전남광주통합특별시 나주시 교동 118', '광주광역시'), isInSido('전남광주통합특별시 나주시 교동 118', '전라남도')], [true, false, true]);
+});
+test('고유번호는 그 구의 것만, 주소는 시·도까지', () => {
+  assert.equal(pnuInRegion('1221012300106380000', '29110'), true);
+  assert.equal(pnuInRegion('2914012300106380000', '29110'), false);
+  assert.equal(pnuInRegion('4113110100126210000', '41131'), true);
+  assert.equal(pnuInRegion(null, '41131'), false);
+  assert.deepEqual(['28140', '41131', '36110'].map(fullRegionName), ['인천광역시 동구', '경기도 성남시 수정구', '세종특별자치시']);
 });
