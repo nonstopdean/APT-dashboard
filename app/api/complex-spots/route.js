@@ -35,7 +35,9 @@ export async function POST(request) {
       try {
         const address = jibunAddressOf(x.code, x.dong, x.jibun);
         if (address) {
-          const r = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(address)}&size=5`, { headers: { Authorization: `KakaoAK ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(4000) });
+          const ask = () => fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(address)}&size=5`, { headers: { Authorization: `KakaoAK ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(4000) });
+          let r = await ask();
+          for (let i = 0; i < 2 && r.status === 429; i += 1) { await new Promise((ok) => { setTimeout(ok, 700); }); r = await ask(); } // 한꺼번에 몰리면 카카오가 잠깐 막는다
           // 주소 검색은 road_address가 객체라 pickPlace가 보는 글자 칸으로 맞춘다
           if (r.ok) c = pickPlace(((await r.json())?.documents || []).map((d) => ({ x: d.x, y: d.y, address_name: d.address?.address_name || d.address_name, road_address_name: d.road_address?.address_name })), ctx);
         }

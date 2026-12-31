@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { costsAt, maxPrice, scoreOf, shortlist, pickInRegion, rankPicks, PREFS, RULES, SIDOS } from '../lib/buy-pick.js';
+import { nearestOf } from '../lib/place-info.js';
+import { costsAt, maxPrice, scoreOf, shortlist, pickInRegion, rankPicks, meetsNeeds, applyNeeds, PREFS, RULES, SIDOS } from '../lib/buy-pick.js';
 
 const place = { metro: true, adjusted: true };
 const q = { cash: 30770, income: NaN, debt: 0, rate: 5, own: 'none', live: true, size: 'any', pref: 'even' };
@@ -40,4 +41,23 @@ test('단지 고르기: 2건 이상·예산 안·거래량 변화', () => {
   // w13 50×25 + w4 50×10 + vol 100×20 + liq 100×20 + age(15년) 60×10 + spare 0.9 50×15 = 7100
   assert.equal(r.score, 71); assert.equal(Math.round(r.top[0].left), 30770 - Math.round(27000 + 495 + 198));
   assert.deepEqual(rankPicks([{ score: null }, r]).map((x) => x.score), [71, null]);
+});
+
+test('꼭 필요한 조건: 경계값 포함, 모르면 null, 안 맞는 게 하나라도 있으면 false', () => {
+  const n = { hh: '500', st: '500', sc: 'all' };
+  assert.equal(meetsNeeds({ hh: 500, st: { m: 500 } }, n), true);
+  assert.equal(meetsNeeds({ hh: 499, st: null }, n), false);
+  assert.equal(meetsNeeds({ hh: null, st: { m: 100 } }, n), null);
+  assert.equal(meetsNeeds({ hh: null, st: { m: 501 } }, n), false);
+  assert.equal(meetsNeeds({}, { hh: 'all' }), true);
+});
+test('조건으로 거른 뒤 지역 점수는 남은 상위 3곳 평균', () => {
+  const cands = [[90, 100], [80, 600], [70, null], [60, 700], [50, 800], [40, 900]].map(([score, hh]) => ({ score, hh }));
+  const r = applyNeeds({ cands, matched: 6, score: 80 }, { hh: '500' }, (x) => ({ hh: x.hh }));
+  assert.deepEqual([r.matched, r.unknown, r.score, r.top.map((x) => x.score)], [4, 1, 63.3, [80, 60, 50, 40]]);
+  assert.equal(applyNeeds({ cands, score: 80 }, { hh: 'all' }, () => null).score, 80);
+});
+test('가장 가까운 곳: 위도 0.001도 = 111m', () => {
+  assert.deepEqual(nearestOf([{ name: '먼', lat: 37.01, lng: 127 }, { name: '가까운', lat: 37.001, lng: 127 }], { lat: 37, lng: 127 }), { name: '가까운', m: 111 });
+  assert.equal(nearestOf([], { lat: 37, lng: 127 }), null);
 });
