@@ -1,10 +1,10 @@
 import { fetchRegionMonth, runPool } from '../../../lib/molit';
 import { REGION_GROUPS } from '../../../lib/regions';
 import {
-  kvReady, kvGet, kvMGet, kvMSet, kvSet,
+  kvReady, kvGet, kvMGet, kvMSet, kvSet, kvIncrBy,
 } from '../../../lib/kv';
 import {
-  leafRegions, updateMax, kstDate, monthsToFetch, monthsBefore, backfillTask, makeGate, failKind,
+  leafRegions, updateMax, kstDate, monthsToFetch, monthsBefore, backfillTask, backfillMonths, BACKFILL_START_YM, makeGate, failKind,
 } from '../../../lib/daily-report';
 import { RECODED_SPLIT } from '../../../lib/molit-code';
 
@@ -12,6 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+// v362: 대상이 2006.01까지(약 2만 건)로 늘어 새벽(한국 00:05~02:50)에 ?slot=1~12로 15분마다 더 돈다(vercel.json). 겹치지 않게 15분 간격, 한 번 60초 안.
 // v262: 일일 신고의 "과거 3년 최고가" 채우기를 따로 도는 새벽 크론(vercel.json, 한국 시간 03:00).
 // 아침 작업(daily-snapshot)은 오늘 자료를 받느라 남는 시간이 거의 없어 11/23~25 동안 0/2788에서 움직이지 않았다.
 // 진행 위치는 아침 작업과 같은 daily:backfill(baseYm·done)을 이어 쓰고, 채운 지역의 daily:max만 고쳐 저장한다.
@@ -19,7 +20,6 @@ export const maxDuration = 60;
 const MAX = 'daily:max:';
 const BACKFILL = 'daily:backfill';
 const BF_LASTRUN = 'daily:bflastrun';
-const BACK_MONTHS = 34; // daily-snapshot과 같은 값
 const UNTIL_MS = 42000; // 새 묶음은 시작 후 이 시간까지만 시작
 const TASK_MS = 10000; // 한 건 최대 대기
 const POOL = 4; // v265: 8 → 4
@@ -56,6 +56,12 @@ export async function GET(request) {
   const serviceKey = (process.env.MOLIT_SERVICE_KEY || '').trim();
   if (!serviceKey) return Response.json({ error: '서버 설정이 필요해요.' }, { status: 500 });
 
+  // v362: 여러 번 도는 새벽 작업이 겹치지 않게(Vercel 무료 요금제는 정한 시각에서 1시간 안 아무 때나 실행된다).
+  // 75초 동안 먼저 시작한 한 번만 돈다. 셀 수 없으면 겹칠 위험이 있어 이번엔 건너뛴다.
+  let runNo = 0;
+  try { runNo = await kvIncrBy('daily:backfill:running', 1, 75); } catch (e) { runNo = 99; }
+  if (runNo > 1) return Response.json({ skipped: '다른 채우기 작업이 도는 중' });
+
   const started = Date.now();
   const date = kstDate();
   const mark = (stage, extra = {}) => kvSet(BF_LASTRUN, { date, stage, ms: Date.now() - started, at: new Date().toISOString(), ...extra }).catch(() => {});
@@ -70,7 +76,7 @@ export async function GET(request) {
     bfPrev = (await kvGet(bfKey)) || { baseYm: bfPrev.baseYm, done: 0 };
   }
   const baseYm = bfPrev?.baseYm || monthsBefore(monthsToFetch()[0], 1)[0];
-  const backMonths = [baseYm, ...monthsBefore(baseYm, BACK_MONTHS - 1)];
+  const backMonths = backfillMonths(baseYm); // v362: 2006.01까지(예전 34개월)
   const total = regions.length * backMonths.length;
   const startDone = bfPrev?.done || 0;
   if (startDone >= total) {
@@ -136,7 +142,7 @@ export async function GET(request) {
   }
 
   const lastDone = done > 0 ? backfillTask(done - 1, regions.length, backMonths).ym : null;
-  const backfill = { baseYm, done, total, reachedYm: lastDone, error, at: date };
+  const backfill = { baseYm, done, total, reachedYm: lastDone, startYm: BACKFILL_START_YM, error, at: date };
   try {
     // 최고가 먼저, 진행 위치는 마지막(중간에 끊겨도 같은 자리를 다시 채울 뿐 건너뛰지 않게)
     await writeGrouped([...[...touched].map((c) => [`${MAX}${c}`, maxMaps[c]]), [bfKey, backfill]]);

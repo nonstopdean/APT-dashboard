@@ -1,6 +1,6 @@
 import { kvReady, kvGet, kvMGet } from '../../../lib/kv';
 import { REGION_GROUPS } from '../../../lib/regions';
-import { leafRegions } from '../../../lib/daily-report';
+import { leafRegions, maxFromYm } from '../../../lib/daily-report';
 import { citiesOf, normCity, todayCards } from '../../../lib/today-trades';
 
 export const runtime = 'nodejs';
@@ -20,7 +20,7 @@ export async function GET(request) {
   const askDate = String(searchParams.get('date') || '').trim();
   const date = /^\d{8}$/.test(askDate) && index.includes(askDate) ? askDate : index[0];
   if (!date) return Response.json({ city: city.city, cities: cityList, index, date: null, total: 0, cards: [], byGu: [] });
-  const keys = [`daily:report:${date}`, ...city.gus.map((g) => `daily:max:${g.code}`)];
+  const keys = [`daily:report:${date}`, 'daily:backfill', ...city.gus.map((g) => `daily:max:${g.code}`)];
   let got = {};
   try { got = await kvMGet(keys); } catch (e) { got = {}; }
   const report = got[keys[0]] || null;
@@ -38,6 +38,7 @@ export async function GET(request) {
     city: city.city, sido: city.sido, date, since: report?.since || null, index: index.slice(0, 60),
     cities: cityList, cityCounts,
     capped: (report?.total || 0) > (report?.trades || []).length,
+    maxFrom: maxFromYm(got['daily:backfill']), // v362: 최고가 기록이 몇 년 몇 월부터인지(채우는 중이면 그 자리)
     ...out,
   }, { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } });
 }

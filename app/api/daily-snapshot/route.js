@@ -4,7 +4,7 @@ import {
   kvReady, kvGet, kvMGet, kvMSet, kvSet,
 } from '../../../lib/kv';
 import {
-  leafRegions, countsOf, diffNew, updateMax, buildDailyReport, kstDate, monthsToFetch, monthsBefore, backfillTask, appendStat,
+  leafRegions, countsOf, diffNew, updateMax, buildDailyReport, kstDate, monthsToFetch, monthsBefore, backfillTask, backfillMonths, BACKFILL_START_YM, appendStat,
   makeGate, failKind,
 } from '../../../lib/daily-report';
 import { isRecodedBaseline } from '../../../lib/molit-code';
@@ -27,7 +27,6 @@ const INDEX = 'daily:index';
 const BACKFILL = 'daily:backfill';
 const STATS = 'daily:stats'; // v257: [{ d, t, h, s: {서울,인천,경기}, f }] 최신이 앞
 const LASTRUN = 'daily:lastrun'; // v259: { date, stage, ms, ... } 마지막 실행이 어디까지 갔는지
-const BACK_MONTHS = 34; // 오늘 받는 2개월 + 34개월 = 약 3년
 const FAILED_LAST = 'daily:failedlast'; // v260: 지난번에 못 받은 지역(다음 실행 때 맨 먼저 받는다)
 const MAIN_TASK_MS = 20000; // 오늘 자료 한 건(지역·달) 최대 대기
 // v260: 11/24 실행에서 32초 안에 서울·인천만 받고 경기 46곳이 빠졌다(8개씩, 한 번에 약 3.5초) → 12개씩, 46초까지.
@@ -158,7 +157,7 @@ export async function GET(request) {
 
   const bfPrev = (await kvGet(BACKFILL)) || null;
   const baseYm = bfPrev?.baseYm || monthsBefore(months[0], 1)[0]; // 처음 정한 기준 달에서 거꾸로(달이 바뀌어도 순서가 밀리지 않게)
-  const backMonths = [baseYm, ...monthsBefore(baseYm, BACK_MONTHS - 1)];
+  const backMonths = backfillMonths(baseYm); // v362: 2006.01까지(예전 34개월)
   const bfTotal = regions.length * backMonths.length;
   let bfDone = bfPrev?.done || 0;
 
@@ -207,7 +206,7 @@ export async function GET(request) {
     bfError = '과거 채우기 중 오류';
   }
   const lastDone = bfDone > 0 ? backfillTask(bfDone - 1, regions.length, backMonths).ym : null;
-  const backfill = { baseYm, done: bfDone, total: bfTotal, reachedYm: lastDone, error: bfError, at: date };
+  const backfill = { baseYm, done: bfDone, total: bfTotal, reachedYm: lastDone, startYm: BACKFILL_START_YM, error: bfError, at: date };
   report.backfill = backfill;
 
   const late = [...touched].map((code) => [`${MAX}${code}`, maxMaps[code]]);

@@ -38,7 +38,9 @@ const chip = (on) => ({
   color: on ? '#fff' : BLUE.ink, fontSize: 13, fontWeight: on ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap',
 });
 
-function Card({ c, thisYear }) {
+const ymText = (ym) => (/^\d{6}$/.test(ym || '') ? `${ym.slice(0, 4)}.${ym.slice(4, 6)}` : null);
+
+function Card({ c, thisYear, fromText }) {
   const age = c.by ? thisYear - Number(c.by) + 1 : null;
   const mapHref = `/?c=${encodeURIComponent(c.c)}&d=${encodeURIComponent(c.g)}&a=${encodeURIComponent(c.a)}`;
   const up = c.diff > 0;
@@ -62,7 +64,7 @@ function Card({ c, thisYear }) {
           <span style={{ color: BLUE.muted }}> · {c.kind === 'high' ? '이전 최고' : '최고가'} {fmtPrice(c.ref)}{c.refDate ? ` (${ymdDot(c.refDate)})` : ''}</span>
         </div>
       ) : (
-        <div style={{ fontSize: 12.5, color: BLUE.muted, marginTop: 2 }}>{c.kind === 'peak' ? '최근 약 3년 기록 중 최고가와 같아요' : '같은 단지·면적의 비교 기록이 없어요'}</div>
+        <div style={{ fontSize: 12.5, color: BLUE.muted, marginTop: 2 }}>{c.kind === 'peak' ? `${fromText ? `${fromText} 이후 ` : ''}기록 중 최고가와 같아요` : '같은 단지·면적의 비교 기록이 없어요'}</div>
       )}
     </div>
   );
@@ -168,7 +170,7 @@ export default function TodayTrades() {
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 10, marginTop: 12 }}>
-              {shown.map((c, i) => <Card key={`${c.c}|${c.a}|${c.ar}|${c.f}|${c.d}|${c.p}|${i}`} c={c} thisYear={thisYear} />)}
+              {shown.map((c, i) => <Card key={`${c.c}|${c.a}|${c.ar}|${c.f}|${c.d}|${c.p}|${i}`} c={c} thisYear={thisYear} fromText={ymText(data.maxFrom)} />)}
             </div>
             {!shown.length && <div style={{ marginTop: 16, color: BLUE.sub }}>이 날 새로 공개된 거래가 없어요.</div>}
             {data.capped && <div style={{ marginTop: 10, fontSize: 12, color: BLUE.muted }}>이 날은 수도권 거래가 많아 비싼 순 1,500건까지만 저장돼 있어요. 싼 거래 일부가 빠졌을 수 있어요.</div>}
@@ -176,7 +178,7 @@ export default function TodayTrades() {
         )}
         <div style={{ marginTop: 22, fontSize: 12, color: BLUE.muted, lineHeight: 1.6 }}>
           국토교통부 아파트 매매 실거래 공개 자료를 매일 아침 8시쯤 전날 저장본과 비교해 새로 잡힌 거래만 모았어요(직거래·해제 거래 제외, 계약일은 대부분 최근 1~2개월).
-          최고가는 같은 단지·같은 전용면적(㎡ 반올림)의 <b>최근 약 3년</b> 기록 기준이라, 더 오래된 최고가와는 다를 수 있어요. 수도권(서울·인천·경기)만 있어요.
+          최고가는 같은 단지·같은 전용면적(㎡ 반올림)의 <b>{ymText(data?.maxFrom) ? `${ymText(data.maxFrom)} 이후` : '최근 약 3년'}</b> 기록 기준이에요{data?.maxFrom && data.maxFrom > '200601' ? ' (2006년까지 매일 새벽 채우는 중이라, 그보다 오래된 최고가와는 다를 수 있어요)' : ''}. 수도권(서울·인천·경기)만 있어요.
         </div>
       </div>
     </div>
