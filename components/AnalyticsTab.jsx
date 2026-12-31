@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import PeriodBar from './PeriodBar';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
 import {
   PALETTE, fmtPct, fmtManwon, fmtWon, labelFor,
@@ -12,7 +13,7 @@ export default function AnalyticsTab({
   analyticsScope, setAnalyticsScope, analyticsMetric, setAnalyticsMetric,
   analyticsSorted, setSelectedApt,
   complexCompare, ladderBaseline, setLadderBaseline,
-  styles, onRegionClick,
+  styles, onRegionClick, periodInfo, setAnaRange,
 }) {
   return (
     <div style={{ padding: '20px 20px 40px', maxWidth: 1400, margin: '0 auto' }}>
@@ -60,6 +61,7 @@ export default function AnalyticsTab({
           <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>
         )}
       </div>
+      <PeriodBar info={periodInfo} onChange={setAnaRange} styles={styles} />
       {/* v221: 폰에서 4칸이 한 줄에 들어가 숫자가 카드 밖으로 넘쳤다 → 칸이 140px보다 좁아지면 다음 줄로 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 14 }}>
         <div style={styles.card} className="ui-card"><div style={styles.kpiLabel}>분석 대상</div><div style={styles.kpiValue}>{analyticsKpis.count.toLocaleString()}개</div></div>
@@ -84,7 +86,7 @@ export default function AnalyticsTab({
         <h2 style={styles.sectionTitle}>{analyticsScope === 'region' ? '지역별' : '단지별'} 분석 순위</h2>
         <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '-6px 0 12px' }}>
           {analyticsScope === 'region'
-            ? '시·도 전체를 고르면 그 안의 구·시가 한 줄씩 나와요. 최근 값은 마지막 3개월 평균, 변동률은 조회 기간 앞 절반 → 뒤 절반 평균 비교예요. 지역 이름을 누르면 지도로 이동해요.'
+            ? '시·도 전체를 고르면 그 안의 구·시가 한 줄씩 나와요. 최근 값은 마지막 3개월 평균, 변동률은 분석기간 앞 절반 → 뒤 절반 평균 비교예요. 지역 이름을 누르면 지도로 이동해요.'
             : '선택한 지표를 기준으로 정렬한 수치 비교입니다.'}
         </p>
         <div style={{ overflowX: 'auto' }}>

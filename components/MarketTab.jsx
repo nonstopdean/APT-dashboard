@@ -8,6 +8,7 @@ import {
   PALETTE, fmtPct, fmtManwon, fmtWon, labelFor, monthLabel,
 } from '../lib/ui-helpers';
 import TradeReport from './TradeReport';
+import PeriodBar from './PeriodBar';
 import DailyReport from './DailyReport';
 import WeeklyMarket from './WeeklyMarket';
 import RegionBrief from './RegionBrief';
@@ -31,7 +32,7 @@ const METRIC_VIEWS = [['overview', '요약'], ['intensity', '시장강도'], ['c
 // 시장분석 탭들. app/page.jsx 안에 있던 viewMode === 'market' 블록을 옮긴 것.
 export default function MarketTab({
   comparePickerValue, addRegionAndFetch, selected, removeRegion, status,
-  analyticsPeriod, setAnalyticsPeriod, advancedAnalytics,
+  periodInfo, setAnaRange, advancedAnalytics,
   analyticsView, setAnalyticsView, marketIntensity, ratioKpis,
   setSelectedApt, marketSignals,
   styles,
@@ -143,21 +144,16 @@ export default function MarketTab({
           <WeeklyMarket styles={styles} />
         </div>
       )}
-      {/* v249: 실거래 리포트(블로그식) — 분석기간과 상관없이 불러온 거래 전체로 신고가를 본다 */}
+      {/* v249: 실거래 리포트(블로그식) — 분석기간 거래 전체로 신고가를 본다(v359) */}
       {section === 'report' && (
         <div style={{ marginBottom: 12 }}>
+          <PeriodBar info={periodInfo} onChange={setAnaRange} styles={styles} summary={`거래 ${allTx.length.toLocaleString()}건`} />
           <TradeReport tx={allTx} isRent={isRent} setSelectedApt={setSelectedApt} styles={styles} />
         </div>
       )}
       {section === 'market' && (
       <>
-      <div style={{ ...styles.card, marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} className="ui-card no-print">
-        <span style={{ fontSize: 12, fontWeight: 700 }}>분석기간</span>
-        {['3', '6', '12'].map((v) => (
-          <button key={v} className="portal-pill" onClick={() => setAnalyticsPeriod(v)} style={{ background: analyticsPeriod === v ? PALETTE.accent : PALETTE.panelAlt, color: analyticsPeriod === v ? '#fff' : PALETTE.textPrimary }}>{v}개월</button>
-        ))}
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: PALETTE.textMuted }}>조회 {advancedAnalytics.tx.length.toLocaleString()}건 · {advancedAnalytics.rows.length.toLocaleString()}개 단지</span>
-      </div>
+      <PeriodBar info={periodInfo} onChange={setAnaRange} styles={styles} summary={`거래 ${advancedAnalytics.tx.length.toLocaleString()}건 · ${advancedAnalytics.rows.length.toLocaleString()}개 단지`} />
       {/* v221: 폰에서 5칸이 한 줄이라 숫자가 카드 밖으로 넘쳤다 → 칸이 130px보다 좁아지면 다음 줄로 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: 12 }}>
         {[
@@ -182,7 +178,7 @@ export default function MarketTab({
             가격·거래량·전세가율을 하나의 점수로 합치지 않고 각각 따로 보여줘요. 기간을 반으로 나눠 전반기·후반기를 비교해요.
           </p>
           {!marketIntensity ? (
-            <p style={{ fontSize: 13, color: PALETTE.textMuted }}>비교할 만큼 거래가 충분하지 않아요. 조회 기간을 늘려보세요.</p>
+            <p style={{ fontSize: 13, color: PALETTE.textMuted }}>비교할 만큼 거래가 충분하지 않아요. 분석기간을 늘려보세요.</p>
           ) : (
             <>
               <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 10px' }}>{marketIntensity.periodLabel} 전반기 vs 후반기</p>
@@ -378,7 +374,7 @@ export default function MarketTab({
           <div style={{ ...styles.card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }} className="ui-card">
             <div>
               <h2 style={styles.sectionTitle}>가격 분포 범위</h2>
-              <p style={{ fontSize: 11, color: PALETTE.textMuted }}>조회기간 거래가격의 25~75 분위 범위입니다.</p>
+              <p style={{ fontSize: 11, color: PALETTE.textMuted }}>분석기간 거래가격의 25~75 분위 범위입니다.</p>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 16 }}><b>25% {fmtWon(marketSignals.p25)}</b><b>중앙값 {fmtWon(marketSignals.median)}</b><b>75% {fmtWon(marketSignals.p75)}</b></div>
               <div style={{ height: 12, background: PALETTE.border, borderRadius: 8, marginTop: 8 }}><div style={{ width: '50%', margin: '0 auto', height: '100%', background: PALETTE.textPrimary, opacity: 0.18, borderRadius: 8 }} /></div>
             </div>

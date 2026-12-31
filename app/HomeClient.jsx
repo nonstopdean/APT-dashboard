@@ -30,6 +30,8 @@ import { sidoBubbles, sggBubbles, dongBubbles } from '../lib/area-bubbles';
 import ComplexSuggest from '../components/ComplexSuggest';
 import ComplexDetail from '../components/ComplexDetail';
 import MapTab from '../components/MapTab';
+import usePeriodData from '../components/usePeriodData';
+import { collectTx } from '../lib/period';
 import CompareTab from '../components/CompareTab';
 import SubscriptionsTab from '../components/SubscriptionsTab';
 import AnalyticsTab from '../components/AnalyticsTab';
@@ -1561,18 +1563,36 @@ export default function HomeClient() {
 
   const [analyticsMetric, setAnalyticsMetric] = useState('change');
   const [analyticsScope, setAnalyticsScope] = useState('region');
-  const [analyticsPeriod, setAnalyticsPeriod] = useState('6'); // 3|6|12
   const [analyticsView, setAnalyticsView] = useState('overview'); // overview|compare|momentum|volume|highs
   const [compareSection, setCompareSection] = useState('basket'); // v307: 비교분석 탭 안의 보기 — basket(비교함·장기 추이) | complexes | regions
   const [compareSeed, setCompareSeed] = useState(0); // v293: 지도 관심 단지 "📊 비교하기"를 누를 때마다 +1 → 단지 비교가 관심 단지를 담는다
 
+  // v359: 분석기간 — null이면 조회 기간을 따른다. 조회해 둔 기간 안이면 그 자료를 쓰고, 벗어나면 없는 달만 따로 받는다
+  // (예전에는 12개월을 눌러도 조회해 둔 6개월 안에서만 걸러졌다). 지도·대시보드의 조회 기간은 그대로 둔다.
+  const [anaRange, setAnaRange] = useState(null);
+  const anaStart = anaRange ? anaRange.start : (startYm <= endYm ? startYm : endYm);
+  const anaEnd = anaRange ? anaRange.end : (startYm <= endYm ? endYm : startYm);
+  const anaMembers = useMemo(() => [...new Set(selected.flatMap((c) => expandRegionCode(c)))], [selected]);
+  const anaEndpoint = dealType === 'silv' ? '/api/silv-trades'
+    : dealType === 'trade' ? (propertyType === 'offi' ? '/api/offi-trades' : '/api/trades')
+      : dealType === 'rent' ? (propertyType === 'offi' ? '/api/offi-rents' : '/api/rents') : null;
+  const anaCovered = !anaEndpoint || (months.length > 0 && months[0] <= anaStart && months[months.length - 1] >= anaEnd);
+  const anaScreen = viewMode === 'market' || viewMode === 'report' || viewMode === 'analytics' || (viewMode === 'compare' && (compareSection === 'complexes' || compareSection === 'regions'));
+  const anaData = usePeriodData({ active: anaScreen && !anaCovered && status !== 'loading', endpoint: anaEndpoint || '', codes: anaMembers, start: anaStart, end: anaEnd });
+  const anaRaw = anaCovered ? rawByRegionMonth : anaData.raw;
+  const anaMonths = anaData.months;
+  const anaTx = useMemo(() => {
+    const thisYear = new Date().getFullYear();
+    return collectTx(anaRaw, anaMembers, anaMonths, (t) => passesSizeAge(t, unitSizeFilter, buildYearFilter, thisYear));
+  }, [anaRaw, anaMembers, anaMonths, unitSizeFilter, buildYearFilter]);
+  const periodInfo = {
+    ...anaData, prog: anaCovered ? null : anaData.prog, tooBig: !anaCovered && anaData.tooBig, missing: anaCovered ? 0 : anaData.missing,
+    start: anaStart, end: anaEnd, now: ymNow(), fixed: !anaEndpoint, isRent,
+  };
+
   // 시장분석센터: 같은 데이터에서 가격 모멘텀·거래강도·신고가·고점대비 하락폭을 함께 계산한다.
   const advancedAnalytics = useMemo(() => {
-    const cutoff = ymShift(endYm, -(parseInt(analyticsPeriod, 10) - 1));
-    const tx = allTx.filter((t) => {
-      const ym = `${t.year}${String(t.month).padStart(2, '0')}`;
-      return ym >= cutoff && ym <= endYm;
-    });
+    const tx = anaTx;
     const priceOf = (t) => (isRent ? (t.isJeonse ? t.deposit : null) : t.amount);
     const keyOf = (t) => `${t.regionCode}|${t.dong}|${t.apt}`;
     const groups = {};
@@ -1608,8 +1628,8 @@ export default function HomeClient() {
     const momentum = [...rows].filter((r) => r.mom != null && enough(r)).sort((a, b) => b.mom - a.mom).slice(0, 30);
     const drawdowns = [...rows].filter((r) => r.drawdown != null && r.drawdown < 0 && enough(r)).sort((a, b) => a.drawdown - b.drawdown).slice(0, 30);
     const volumeLeaders = [...rows].sort((a, b) => b.volume - a.volume).slice(0, 30);
-    return { tx, rows, monthSeries, highs, momentum, drawdowns, volumeLeaders, cutoff };
-  }, [allTx, isRent, endYm, analyticsPeriod]);
+    return { tx, rows, monthSeries, highs, momentum, drawdowns, volumeLeaders, cutoff: anaStart, periodMonths: anaMonths.length };
+  }, [anaTx, isRent, anaStart, anaMonths]);
 
   // "시장강도" — 가격·거래량 변화를 기간을 반으로 나눠 전반/후반으로 비교한다. 전세가율은
   // "전세가율" 거래유형으로 조회했을 때만 값이 있어서, 없으면 안내만 하고 억지로 채우지 않는다.
@@ -1648,29 +1668,29 @@ export default function HomeClient() {
       selected.forEach((code) => {
         (isSidoAggregate(code) ? expandRegionCode(code) : [code]).forEach((c) => { if (!codes.includes(c)) codes.push(c); });
       });
-      const half = Math.floor(months.length / 2);
+      const half = Math.floor(anaMonths.length / 2);
       codes.forEach((code) => {
         const avgOf = (yms) => {
           const vals = [];
-          yms.forEach((ym) => (rawByRegionMonth[`${code}_${ym}`] || []).forEach((t) => { const v = getUnitPrice(t); if (v) vals.push(v); }));
+          yms.forEach((ym) => (anaRaw[`${code}_${ym}`] || []).forEach((t) => { const v = getUnitPrice(t); if (v) vals.push(v); }));
           return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
         };
-        const p1 = half > 0 ? avgOf(months.slice(0, half)) : null;
-        const p2 = half > 0 ? avgOf(months.slice(half)) : null;
+        const p1 = half > 0 ? avgOf(anaMonths.slice(0, half)) : null;
+        const p2 = half > 0 ? avgOf(anaMonths.slice(half)) : null;
         const prices = [];
         let volume = 0;
-        months.forEach((ym) => (rawByRegionMonth[`${code}_${ym}`] || []).forEach((t) => {
+        anaMonths.forEach((ym) => (anaRaw[`${code}_${ym}`] || []).forEach((t) => {
           volume += 1;
           const v = isRent ? (t.isJeonse ? t.deposit : null) : t.amount; if (v != null) prices.push(v);
         }));
         rows.push({
-          key: code, code, name: labelFor(code), latest: avgOf(months.slice(-3)), change: p1 && p2 ? ((p2 - p1) / p1) * 100 : null, volume,
+          key: code, code, name: labelFor(code), latest: avgOf(anaMonths.slice(-3)), change: p1 && p2 ? ((p2 - p1) / p1) * 100 : null, volume,
           min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null,
         });
       });
     } else {
       const groups = {};
-      allTx.forEach((t) => {
+      anaTx.forEach((t) => {
         const key = `${t.regionCode}|${t.dong}|${t.apt}`;
         (groups[key] ||= []).push(t);
       });
@@ -1690,7 +1710,13 @@ export default function HomeClient() {
     }
     return rows.filter((r) => r.latest != null || r.volume > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [analyticsScope, selected, months, rawByRegionMonth, allTx, isRent, dealType]);
+  }, [analyticsScope, selected, anaMonths, anaRaw, anaTx, isRent, dealType]);
+
+  // 가격 사다리도 분석기간 거래로(그 화면일 때만 계산)
+  const anaCompare = useMemo(
+    () => (viewMode === 'analytics' ? sortComplexRows(groupComplexRows(anaTx, isRent), complexSort) : []),
+    [viewMode, anaTx, isRent, complexSort],
+  );
 
   const analyticsSorted = useMemo(() => {
     const arr = [...analyticsRows];
@@ -1709,13 +1735,8 @@ export default function HomeClient() {
   }, [analyticsRows]);
 
   const marketSignals = useMemo(() => {
-    const monthsN = Math.max(1, parseInt(analyticsPeriod, 10) || 6);
-    const cutoff = ymShift(endYm, -(monthsN - 1));
     const priceOf = (t) => (isRent ? (t.isJeonse ? t.deposit : null) : t.amount);
-    const tx = allTx.filter((t) => {
-      const ym = `${t.year}${String(t.month).padStart(2, '0')}`;
-      return ym >= cutoff && ym <= endYm;
-    });
+    const tx = anaTx;
     const byMonth = {};
     tx.forEach((t) => {
       const v = priceOf(t); if (v == null) return;
@@ -1736,7 +1757,7 @@ export default function HomeClient() {
     const last = monthly.at(-1); const before = monthly.at(-2);
     const monthlyPriceChange = last?.median && before?.median ? ((last.median - before.median) / before.median) * 100 : null;
     return { monthly, prev, recent, volumeChange, median, p25, p75, spread: p25 && p75 ? ((p75 - p25) / p25) * 100 : null, monthlyPriceChange };
-  }, [allTx, endYm, analyticsPeriod, isRent]);
+  }, [anaTx, isRent]);
 
   const [fullComplexList, setFullComplexList] = useState([]);
 
@@ -4327,7 +4348,7 @@ export default function HomeClient() {
           compareChartData={compareChartData} compareBarData={compareBarData} compareResultsList={compareResultsList}
           styles={styles}
           compareSection={compareSection} setCompareSection={setCompareSection}
-          selected={selected} removeRegion={removeRegion} advancedAnalytics={advancedAnalytics} analyticsPeriod={analyticsPeriod}
+          selected={selected} removeRegion={removeRegion} advancedAnalytics={advancedAnalytics} periodInfo={periodInfo} setAnaRange={setAnaRange}
           starredApts={starredApts} compareSeed={compareSeed}
         />
       ) : viewMode === 'subscriptions' ? (
@@ -4345,7 +4366,8 @@ export default function HomeClient() {
           analyticsScope={analyticsScope} setAnalyticsScope={setAnalyticsScope}
           analyticsMetric={analyticsMetric} setAnalyticsMetric={setAnalyticsMetric}
           analyticsSorted={analyticsSorted} setSelectedApt={setSelectedApt}
-          complexCompare={complexCompare} ladderBaseline={ladderBaseline} setLadderBaseline={setLadderBaseline}
+          periodInfo={periodInfo} setAnaRange={setAnaRange}
+          complexCompare={anaCompare} ladderBaseline={ladderBaseline} setLadderBaseline={setLadderBaseline}
           styles={styles}
           onRegionClick={(code) => { const ll = codeToLatLng[code]; if (ll) setFocusLatLng({ ...ll }); setViewMode('map'); }}
         />
@@ -4355,12 +4377,12 @@ export default function HomeClient() {
           onOpenCompare={(sec) => { setCompareSection(sec); setViewMode('compare'); }}
           comparePickerValue={comparePickerValue} addRegionAndFetch={addRegionAndFetch}
           selected={selected} removeRegion={removeRegion} status={status}
-          analyticsPeriod={analyticsPeriod} setAnalyticsPeriod={setAnalyticsPeriod} advancedAnalytics={advancedAnalytics}
+          periodInfo={periodInfo} setAnaRange={setAnaRange} advancedAnalytics={advancedAnalytics}
           analyticsView={analyticsView} setAnalyticsView={setAnalyticsView}
           marketIntensity={marketIntensity} ratioKpis={ratioKpis}
           setSelectedApt={setSelectedApt} marketSignals={marketSignals}
           styles={styles}
-          isRent={isRent} pinnedComplexes={pinnedComplexes} allTx={allTx}
+          isRent={isRent} pinnedComplexes={pinnedComplexes} allTx={anaTx}
           starredApts={starredApts} compareSeed={compareSeed}
         />
       ) : viewMode === 'favorites' ? (

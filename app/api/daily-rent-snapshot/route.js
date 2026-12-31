@@ -6,6 +6,7 @@ import {
 import {
   leafRegions, kstDate, monthsToFetch, makeGate, failKind,
 } from '../../../lib/daily-report';
+import { isRecodedBaseline } from '../../../lib/molit-code';
 import { rentCountsOf, rentDiffNew, rentRegionSummary, mergeRentReport } from '../../../lib/daily-insights';
 
 export const runtime = 'nodejs';
@@ -89,7 +90,7 @@ export async function GET(request) {
     if (chunk.some((x) => !Array.isArray(x))) { failed.push(r.code); return; }
     const rents = chunk.flat();
     const seen = prevSeen[`${SEEN}${r.code}`];
-    if (!seen) baseline.push(r.code);
+    if (!seen || isRecodedBaseline(r.code, seen.counts, rents.length)) baseline.push(r.code);
     else summaries.push(rentRegionSummary(r.code, rentDiffNew(seen.counts, rents)));
     writes.push([`${SEEN}${r.code}`, { months, counts: rentCountsOf(rents), at: date }]);
   });

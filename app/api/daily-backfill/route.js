@@ -6,6 +6,7 @@ import {
 import {
   leafRegions, updateMax, kstDate, monthsToFetch, monthsBefore, backfillTask, makeGate, failKind,
 } from '../../../lib/daily-report';
+import { RECODED_SPLIT } from '../../../lib/molit-code';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,8 +60,15 @@ export async function GET(request) {
   const date = kstDate();
   const mark = (stage, extra = {}) => kvSet(BF_LASTRUN, { date, stage, ms: Date.now() - started, at: new Date().toISOString(), ...extra }).catch(() => {});
 
-  const regions = leafRegions(REGION_GROUPS);
-  const bfPrev = (await kvGet(BACKFILL)) || null;
+  let regions = leafRegions(REGION_GROUPS);
+  let bfKey = BACKFILL;
+  let bfPrev = (await kvGet(BACKFILL)) || null;
+  // v359: 전체를 다 채운 뒤에는 옛 코드라 0건으로 지나간 인천 3곳만 한 번 더 채운다(진행 위치는 따로)
+  if (bfPrev && bfPrev.done >= bfPrev.total) {
+    regions = regions.filter((r) => RECODED_SPLIT.includes(r.code));
+    bfKey = `${BACKFILL}:recode`;
+    bfPrev = (await kvGet(bfKey)) || { baseYm: bfPrev.baseYm, done: 0 };
+  }
   const baseYm = bfPrev?.baseYm || monthsBefore(monthsToFetch()[0], 1)[0];
   const backMonths = [baseYm, ...monthsBefore(baseYm, BACK_MONTHS - 1)];
   const total = regions.length * backMonths.length;
@@ -131,7 +139,7 @@ export async function GET(request) {
   const backfill = { baseYm, done, total, reachedYm: lastDone, error, at: date };
   try {
     // 최고가 먼저, 진행 위치는 마지막(중간에 끊겨도 같은 자리를 다시 채울 뿐 건너뛰지 않게)
-    await writeGrouped([...[...touched].map((c) => [`${MAX}${c}`, maxMaps[c]]), [BACKFILL, backfill]]);
+    await writeGrouped([...[...touched].map((c) => [`${MAX}${c}`, maxMaps[c]]), [bfKey, backfill]]);
     await mark('done', { done, total, from: startDone, added, why, error });
   } catch (e) {
     await mark('save-failed', { done: startDone, total, why });

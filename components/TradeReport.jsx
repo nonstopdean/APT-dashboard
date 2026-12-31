@@ -91,7 +91,7 @@ export default function TradeReport({ tx, isRent, setSelectedApt, styles }) {
         </p>
         <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 }}>
           신고 기한이 30일이라 최근 며칠 치는 아직 덜 신고됐을 수 있어요. 신고가는 불러온 기간({fmtDay(firstDay)}~) 안에서 같은 단지·같은 전용면적의 앞선 최고가와 비교했어요(2006년 이후 전체가 아니에요).
-          대시보드 탭에서 조회 기간을 늘리면 더 오래된 최고가까지 비교해요.
+          위에서 분석기간을 늘리면 더 오래된 최고가까지 비교해요.
         </p>
       </div>
 

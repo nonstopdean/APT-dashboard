@@ -7,6 +7,7 @@ import {
   leafRegions, countsOf, diffNew, updateMax, buildDailyReport, kstDate, monthsToFetch, monthsBefore, backfillTask, appendStat,
   makeGate, failKind,
 } from '../../../lib/daily-report';
+import { isRecodedBaseline } from '../../../lib/molit-code';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -139,7 +140,7 @@ export async function GET(request) {
     if (chunk.some((x) => !Array.isArray(x))) { failed.push(r.code); return; } // 한 달이라도 실패하면 그 지역은 오늘 건너뜀(내일 다시 비교)
     const trades = chunk.flat();
     const seen = prevSeen[`${SEEN}${r.code}`];
-    if (!seen) {
+    if (!seen || isRecodedBaseline(r.code, seen.counts, trades.length)) { // v359: 옛 코드라 비어 있던 인천 3곳은 기준부터 다시
       baseline.push(r.code); // 처음 도는 날은 기준만 저장(새 거래로 치지 않음)
     } else {
       perRegion.push({ code: r.code, sido: r.sido, newTrades: diffNew(seen.counts, trades), maxBefore: before, since: seen.at || null });

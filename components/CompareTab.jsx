@@ -5,6 +5,7 @@ import {
 import { X } from 'lucide-react';
 import LongCompare from './LongCompare';
 import MarketCompare from './MarketCompare';
+import PeriodBar from './PeriodBar';
 import RedevCompare from './RedevCompare';
 import { jeonseRatio } from '../lib/jeonse-ratio';
 import { pyeongMedians } from '../lib/peer-compare';
@@ -24,7 +25,7 @@ export default function CompareTab({
   styles,
   // v307: 시장분석 탭에 있던 단지 비교·지역 비교를 이 탭으로 옮겼다.
   compareSection = 'basket', setCompareSection = null,
-  selected = [], removeRegion = null, advancedAnalytics = null, analyticsPeriod = '6',
+  selected = [], removeRegion = null, advancedAnalytics = null, periodInfo = null, setAnaRange = null,
   starredApts = [], compareSeed = 0,
 }) {
   // 비교함 단지의 전세가율(v189): 단지가 속한 구마다 최근 6개월 매매·전월세를 받아(서버가 저장해 둔다) 단지별로 계산한다.
@@ -135,12 +136,13 @@ export default function CompareTab({
             </div>
             {status === 'loading' && <p style={{ fontSize: 11.5, color: PALETTE.textMuted, marginTop: 8 }}>불러오는 중...</p>}
           </div>
+          {periodInfo && <PeriodBar info={periodInfo} onChange={setAnaRange} styles={styles} summary={`거래 ${advancedAnalytics.tx.length.toLocaleString()}건`} />}
           <div style={{ marginBottom: 12 }}>
             <MarketCompare
               view={section} rows={advancedAnalytics.rows} tx={advancedAnalytics.tx} isRent={isRent}
               selected={selected} pinnedComplexes={pinnedComplexes} setSelectedApt={setSelectedApt} styles={styles}
               starredApts={starredApts} compareSeed={compareSeed}
-              periodStart={advancedAnalytics.cutoff} periodMonths={parseInt(analyticsPeriod, 10) || 6}
+              periodStart={advancedAnalytics.cutoff} periodMonths={advancedAnalytics.periodMonths || 6}
             />
           </div>
         </>
