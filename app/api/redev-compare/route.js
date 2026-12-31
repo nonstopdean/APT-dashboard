@@ -3,7 +3,7 @@ import { normalizeHouse } from '../../../lib/house-trades';
 import { fetchHouseMonth } from '../../../lib/house-fetch';
 import { fetchLandUse } from '../../../lib/vworld';
 import { makeGate } from '../../../lib/daily-report';
-import { regionLabel, fullRegionName, fullRegionName } from '../../../lib/regions';
+import { regionLabel, fullRegionName } from '../../../lib/regions';
 import { LU_TTL, ASK_GAP_MS, PAUSE_KEY, luKey, vworldDomains } from '../../../lib/land-use';
 import { lastCompleteYm } from '../../../lib/market-change';
 import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx } from '../../../lib/kv';
