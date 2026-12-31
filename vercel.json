@@ -39,6 +39,54 @@
     {
       "path": "/api/redev-map?cron=1",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/daily-backfill?slot=1",
+      "schedule": "5 15"
+    },
+    {
+      "path": "/api/daily-backfill?slot=2",
+      "schedule": "20 15"
+    },
+    {
+      "path": "/api/daily-backfill?slot=3",
+      "schedule": "35 15"
+    },
+    {
+      "path": "/api/daily-backfill?slot=4",
+      "schedule": "50 15"
+    },
+    {
+      "path": "/api/daily-backfill?slot=5",
+      "schedule": "5 16"
+    },
+    {
+      "path": "/api/daily-backfill?slot=6",
+      "schedule": "20 16"
+    },
+    {
+      "path": "/api/daily-backfill?slot=7",
+      "schedule": "35 16"
+    },
+    {
+      "path": "/api/daily-backfill?slot=8",
+      "schedule": "50 16"
+    },
+    {
+      "path": "/api/daily-backfill?slot=9",
+      "schedule": "5 17"
+    },
+    {
+      "path": "/api/daily-backfill?slot=10",
+      "schedule": "20 17"
+    },
+    {
+      "path": "/api/daily-backfill?slot=11",
+      "schedule": "35 17"
+    },
+    {
+      "path": "/api/daily-backfill?slot=12",
+      "schedule": "50 17"
     }
   ]
 }

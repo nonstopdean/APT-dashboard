@@ -152,8 +152,8 @@ export default function DailyReport({ setSelectedApt, styles }) {
             <p style={{ fontSize: 10.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 }}>
               국토부 자료에 신고일이 없어 매일 전날 저장본과 비교해 새로 나타난 거래를 셌어요.
               {r.backfill && r.backfill.total > 0 && r.backfill.done < r.backfill.total
-                ? ` 신고가 비교용 최고가 기록은 지난 3년 치를 매일 조금씩 채우는 중이에요(${Math.round((r.backfill.done / r.backfill.total) * 100)}%${r.backfill.reachedYm ? `, ${r.backfill.reachedYm.slice(0, 4)}.${r.backfill.reachedYm.slice(4)}까지` : ''}). 다 채우기 전엔 신고가가 실제보다 많이 잡힐 수 있어요.`
-                : r.backfill && r.backfill.total > 0 ? ' 신고가는 지난 약 3년 치 최고가와 비교했어요.' : ' 신고가는 이 기능을 시작한 뒤 쌓은 최고가 기준이라 처음 몇 주는 실제보다 많이 잡힐 수 있어요.'}
+                ? ` 신고가 비교용 최고가 기록을 2006년까지 매일 새벽 조금씩 채우는 중이에요(${Math.round((r.backfill.done / r.backfill.total) * 100)}%${r.backfill.reachedYm ? `, ${r.backfill.reachedYm.slice(0, 4)}.${r.backfill.reachedYm.slice(4)}까지` : ''}). 다 채우기 전엔 신고가가 실제보다 많이 잡힐 수 있어요.`
+                : r.backfill && r.backfill.total > 0 ? ' 신고가는 2006년 이후 최고가와 비교했어요.' : ' 신고가는 이 기능을 시작한 뒤 쌓은 최고가 기준이라 처음 몇 주는 실제보다 많이 잡힐 수 있어요.'}
               {/* v262: 새벽 채우기 작업이 그 뒤로 더 채웠으면 지금 진행률도 */}
               {data.backfillNow && r.backfill && data.backfillNow.total > 0 && data.backfillNow.done > r.backfill.done
                 && ` (지금은 ${Math.min(100, Math.round((data.backfillNow.done / data.backfillNow.total) * 100))}%까지 채웠어요. 다음 리포트부터 반영돼요.)`}
@@ -191,7 +191,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
               </li>
             )}
             {ins.high.n > 0 && (
-              <li data-insight="old">이전 최고가가 1년 넘게 깨지지 않던 신고가 <b>{ins.high.oldRecord1y}건</b>, 3년 넘은 기록 경신 {ins.high.oldRecord3y}건 <span style={{ color: PALETTE.textMuted }}>(최고가 기록은 최근 약 3년 치라 오래된 기록 경신은 적게 잡혀요)</span></li>
+              <li data-insight="old">이전 최고가가 1년 넘게 깨지지 않던 신고가 <b>{ins.high.oldRecord1y}건</b>, 3년 넘은 기록 경신 {ins.high.oldRecord3y}건 <span style={{ color: PALETTE.textMuted }}>(최고가 기록을 2006년까지 채우는 중이라 그동안은 오래된 기록 경신이 적게 잡혀요)</span></li>
             )}
             {ins.high.n > 0 && (
               <li data-insight="area">신고가 면적: 전용 60㎡ 이하 {ins.high.area.small}건 · 60~85㎡ {ins.high.area.mid}건 · 85㎡ 초과 {ins.high.area.large}건
