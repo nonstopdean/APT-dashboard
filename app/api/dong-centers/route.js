@@ -32,6 +32,7 @@ export async function GET(request) {
   const todo = [];
   dongs.forEach((d) => {
     const v = cached[KEY(code, d)];
+    if (v?.none === 1 && /^(28110|28140|28260|29\d{3}|46\d{3})$/.test(code)) { todo.push(d); return; } // v362: 개편 뒤 이름이 달라 못 찾았던 것은 다시
     if (v && (v.none || (Number.isFinite(v.lat) && Number.isFinite(v.lng)))) centers[d] = v.none ? null : { lat: v.lat, lng: v.lng };
     else todo.push(d);
   });
@@ -46,7 +47,7 @@ export async function GET(request) {
       if (!res.ok) { centers[d] = null; return; } // 일시 오류는 저장하지 않는다(다음에 다시)
       const hit = pickDongCenter((await res.json())?.documents, code, d);
       centers[d] = hit;
-      writes.push([KEY(code, d), hit || { none: 1 }]);
+      writes.push([KEY(code, d), hit || { none: 2 }]);
     } catch (e) {
       centers[d] = null;
     }

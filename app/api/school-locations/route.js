@@ -1,4 +1,5 @@
 import { publicError } from '../../../lib/safe-error';
+import { eduSido, isInSido } from '../../../lib/region-rename';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 15;
@@ -21,11 +22,12 @@ export async function GET(request) {
   // v211: 예전 debug=1 모드는 요청 주소(서비스 키 포함)를 응답에 그대로 돌려줘서 없앴다(규칙 6).
   try {
     const schools = [];
+    let read = 0;
     let pageNo = 1;
     const numOfRows = 1000;
     // 한 시/도에 학교가 많아도(서울 1,300여 개 등) 넉넉히 받아오되, 과도한 호출은 막는다.
     for (let i = 0; i < 5; i += 1) {
-      const filterParam = `&cddcNm=${encodeURIComponent(`${sido}교육청`)}`;
+      const filterParam = `&cddcNm=${encodeURIComponent(`${eduSido(sido)}교육청`)}`;
       const url = `https://api.data.go.kr/openapi/tn_pubr_public_elesch_mskul_lc_api`
         + `?serviceKey=${apiKey}&pageNo=${pageNo}&numOfRows=${numOfRows}&type=json`
         + filterParam;
@@ -38,17 +40,19 @@ export async function GET(request) {
       const items = json?.body?.items ?? json?.response?.body?.items;
       const rows = Array.isArray(items) ? items : (items?.item ? (Array.isArray(items.item) ? items.item : [items.item]) : []);
       if (rows.length === 0) break;
+      read += rows.length;
       rows.forEach((r) => {
         const lat = parseFloat(r.latitude);
         const lng = parseFloat(r.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (!isInSido(r.lnmadr || r.rdnmadr, sido)) return; // v362: 광주·전남은 한 교육청으로 와서 주소로 나눈다
         schools.push({
           name: r.schoolNm, kind: r.schoolSe, lat, lng,
           address: r.lnmadr || r.rdnmadr,
         });
       });
       const totalCount = parseInt(json?.body?.totalCount ?? json?.response?.body?.totalCount, 10) || 0;
-      if (schools.length >= totalCount || rows.length < numOfRows) break;
+      if (read >= totalCount || rows.length < numOfRows) break;
       pageNo += 1;
     }
     return Response.json({ schools });

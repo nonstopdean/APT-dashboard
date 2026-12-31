@@ -22,6 +22,7 @@ const fmtPct = (v, d = 2) => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(
 const Pct = ({ v, d }) => <span style={{ color: color(v), fontWeight: 700 }}>{fmtPct(v, d)}</span>;
 const fmtDate = (n) => { const s = String(n); return `${s.slice(2, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`; };
 const streakWord = (s) => {
+  if (s?.parts?.length > 1 && !s.streak) return `${s.parts.join('·')} 평균`;
   if (!s || !s.streak) return '보합';
   const n = Math.abs(s.streak); const more = s.streakCapped ? '+' : '';
   return s.streak > 0 ? (n === 1 ? '상승 전환' : `${n}${more}주 연속 상승`) : (n === 1 ? '하락 전환' : `${n}${more}주 연속 하락`);
