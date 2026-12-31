@@ -21,5 +21,5 @@ test('채운 범위 시작 달', () => {
   assert.equal(maxFromYm(null), null);
   assert.equal(maxFromYm({ done: 2788, total: 20418, reachedYm: '202312' }), '202312');
   assert.equal(maxFromYm({ done: 20418, total: 20418, reachedYm: '200601', startYm: '200601' }), '200601');
-  assert.equal(maxFromYm({ done: 2788, total: 2788, reachedYm: '202312' }), null);
+  assert.equal(maxFromYm({ done: 2788, total: 2788, reachedYm: '202312' }), '202312');
 });
