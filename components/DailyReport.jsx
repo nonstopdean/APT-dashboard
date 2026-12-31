@@ -114,6 +114,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
           <h2 style={{ ...styles.sectionTitle, margin: 0 }}>수도권 일일 신고</h2>
           <span style={{ fontSize: 11.5, color: PALETTE.textMuted }}>서울·인천·경기 아파트 매매 · 매일 아침 8시 갱신</span>
+          <a href={`/today?city=성남${r?.date ? `&date=${r.date}` : ''}`} data-daily-today-link="1" style={{ fontSize: 12.5, fontWeight: 700, color: PALETTE.accent, textDecoration: 'none' }}>📍 시·군별 카드로 보기 ›</a>
           {data.index.length > 0 && (
             <select value={r?.date || ''} onChange={(e) => setDate(e.target.value)} style={{ ...styles.select, width: 'auto', marginLeft: 'auto', fontSize: 12.5 }} data-daily-date="1">
               {data.index.map((d) => <option key={d} value={d}>{fmtDate(d)} 공개분</option>)}
