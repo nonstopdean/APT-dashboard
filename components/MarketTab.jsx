@@ -13,9 +13,11 @@ import WeeklyMarket from './WeeklyMarket';
 import RegionBrief from './RegionBrief';
 import CandidateCompare from './CandidateCompare';
 import PolicyNews from './PolicyNews';
+import Assistant from './Assistant';
 
 // v307: 시장분석센터 한 탭에 12개 보기가 몰려 있던 것을 탭 3개로 나눴다. 단지·지역 비교는 비교분석 탭(CompareTab)으로.
 const SECTION_META = {
+  ai: { icon: '🤖', title: 'AI 비서', desc: '부동산원 시세, 국토부 실거래, 재개발 구역, 대출·세금 자료를 AI가 찾아 근거와 함께 비교해 줍니다(지역 선택과 무관).' }, // v358
   market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
   brief: { icon: '📋', title: '지역 리포트', desc: '지역 하나의 지금 분위기(부동산원 주간·월간, 실거래 12개월, 신고가, 규제, 재개발 진행)를 한 장으로 봅니다(지역 선택과 무관).' }, // v316
   candidates: { icon: '🧭', title: '후보 비교', desc: '매수 후보 지역(성남 원도심·경기 규제/비규제·서울 재개발 축·부산)을 부동산원 주간·월간, 실거래 거래량·평당가·신고가 비율, 84형 가격, 규제로 한 표에 놓고 봅니다(지역 선택과 무관).' }, // v318
@@ -85,12 +87,13 @@ export default function MarketTab({
           <DailyReport setSelectedApt={setSelectedApt} styles={styles} />
         </div>
       )}
+      {section === 'ai' && <Assistant styles={styles} />}
       {section === 'policy' && (
         <div style={{ marginBottom: 12 }}>
           <PolicyNews styles={styles} />
         </div>
       )}
-      {section !== 'daily' && section !== 'brief' && section !== 'candidates' && section !== 'policy' && (
+      {section !== 'ai' && section !== 'daily' && section !== 'brief' && section !== 'candidates' && section !== 'policy' && (
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
         <label style={styles.label}>분석할 지역 추가</label>
         <select
