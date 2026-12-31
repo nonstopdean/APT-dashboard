@@ -50,7 +50,7 @@ export async function GET() {
         items[code] = { v: Math.round(cur.value), prev: prev ? Math.round(prev.value) : null, ym: cur.ym };
       });
     });
-    // v362: 인천 중구·서구는 부동산원이 두 구로 나눠 조사해 평균을 쓴다(parts)
+    // v363: 인천 중구·서구는 부동산원이 두 구로 나눠 조사해 평균을 쓴다(parts)
     Object.entries(RONE_CLS_PARTS).forEach(([code, list]) => {
       const p = list.map((c) => byCls.get(c)); if (p.some((l) => !l?.length)) return;
       const prev = meanOf(p.map((l) => l[1]?.value));

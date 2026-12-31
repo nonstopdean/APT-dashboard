@@ -45,7 +45,7 @@ export async function GET(request) {
         const lat = parseFloat(r.latitude);
         const lng = parseFloat(r.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-        if (!isInSido(r.lnmadr || r.rdnmadr, sido)) return; // v362: 광주·전남은 한 교육청으로 와서 주소로 나눈다
+        if (!isInSido(r.lnmadr || r.rdnmadr, sido)) return; // v363: 광주·전남은 한 교육청으로 와서 주소로 나눈다
         schools.push({
           name: r.schoolNm, kind: r.schoolSe, lat, lng,
           address: r.lnmadr || r.rdnmadr,
