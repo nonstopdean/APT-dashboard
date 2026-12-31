@@ -28,7 +28,7 @@ export async function GET(request) {
 
   try {
     const address = `${fullRegionName(regionCode)} ${dong} ${jibun}`;
-    // v363: 같은 이름의 구가 다른 도시에도 있어 그 구의 번호만 쓰고, 못 찾으면(인천 옛 중구·동구·서구) 카카오의 법정동 코드로 만든다
+    // v365: 같은 이름의 구가 다른 도시에도 있어 그 구의 번호만 쓰고, 못 찾으면(인천 옛 중구·동구·서구) 카카오의 법정동 코드로 만든다
     const found = await searchPnu(vworldKey, address);
     const pnu = pnuInRegion(found, regionCode) ? found : pnuOf(await dong10Of(regionCode, dong).catch(() => null), jibun);
     if (!pnu) {
