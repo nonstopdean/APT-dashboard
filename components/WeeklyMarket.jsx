@@ -2,13 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
-import { fmtW, streakText } from '../lib/weekly-report';
+import { fmtW, streakText, focusWeekly } from '../lib/weekly-report';
 
 // v314: 시장분석 "주간 시황" — /api/weekly-report(한국부동산원 (주) 매매가격지수, 전국 236곳 약 1년)를
 // 기사 문장 + 관심 지역 표 + 시·도 표 + 순위로 보여준다. 관심 지역은 기본 묶음(성남·동탄·부산·수도권 후보)에
 // 직접 찾아 넣은 지역을 더한다(localStorage apt-dashboard-weekly-watch, R-ONE 이름 목록).
 
 const LS_KEY = 'apt-dashboard-weekly-watch';
+const FOCUS_KEY = 'apt-dashboard-weekly-focus'; // v377: 골라 보는 지역(R-ONE 이름)
+const BASE_KEY = 'apt-dashboard-weekly-hide-base';
 const color = (w) => (w > 0 ? PALETTE.up : w < 0 ? PALETTE.down : PALETTE.textMuted);
 const Pct = ({ v }) => <span style={{ color: color(v), fontWeight: 700 }}>{fmtW(v)}</span>;
 
@@ -59,7 +61,13 @@ export default function WeeklyMarket({ styles }) {
   const [custom, setCustom] = useState([]);
   const [q, setQ] = useState('');
 
+  const [focus, setFocus] = useState('');
+  const [fq, setFq] = useState('');
+  const [hideBase, setHideBase] = useState(false);
+  const pickFocus = (f) => { setFocus(f); setFq(''); try { localStorage.setItem(FOCUS_KEY, f); } catch (e) { /* 저장 못 함 */ } };
+
   useEffect(() => {
+    try { setFocus(localStorage.getItem(FOCUS_KEY) || ''); setHideBase(localStorage.getItem(BASE_KEY) === '1'); } catch (e) { /* 없음 */ }
     try {
       const v = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
       if (Array.isArray(v)) setCustom(v.filter((x) => typeof x === 'string').slice(0, 30));
@@ -79,17 +87,39 @@ export default function WeeklyMarket({ styles }) {
   const r = data.d?.report;
   const allByFull = useMemo(() => new Map((r?.all || []).map((s) => [s.full, s])), [r]);
   const customRows = custom.map((f) => allByFull.get(f)).filter(Boolean).map((s) => ({ ...s, custom: true }));
-  const hits = useMemo(() => {
-    const t = q.replace(/\s+/g, '');
+  const find = (text) => {
+    const t = text.replace(/\s+/g, '');
     if (!t || !r) return [];
     return (r.all || []).filter((s) => s.full.replace(/[>\s]/g, '').includes(t) || s.name.replace(/\s+/g, '').includes(t)).slice(0, 12);
-  }, [q, r]);
+  };
+  const hits = find(q);
+  const fHits = find(fq);
+  const fc = r && focus ? focusWeekly(r.all, r.aggregates, focus) : null;
 
   if (data.loading) return <div style={styles.card} className="ui-card"><p style={{ margin: 0, fontSize: 13, color: PALETTE.textMuted }}>부동산원 주간 자료를 불러오는 중… (처음엔 5초쯤 걸려요)</p></div>;
   if (!r) return <div style={styles.card} className="ui-card"><p style={{ margin: 0, fontSize: 13, color: '#B23A2E' }}>{data.error || '자료가 없어요.'}</p></div>;
 
   return (
     <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }} data-weekly-market="1">
+      <div style={styles.card} className="ui-card" data-weekly-focus={fc ? focus : ''}>
+        <h2 style={{ ...styles.sectionTitle, marginBottom: 8 }}>🔎 지역 골라 보기</h2>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }} className="no-print">
+          {[{ full: '', name: '전국' }, ...r.sido].map((s) => { const on = s.full === (fc ? focus : ''); return <button key={s.full || 'all'} type="button" data-weekly-focus-pick={s.full || 'all'} onClick={() => pickFocus(s.full)} style={{ border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, background: on ? PALETTE.accent : PALETTE.panel, color: on ? '#fff' : PALETTE.textPrimary, borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer' }}>{s.name === '전남광주' ? '광주·전남' : s.name}</button>; })}
+        </div>
+        <input className="no-print" value={fq} onChange={(e) => setFq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && fHits[0]) pickFocus(fHits[0].full); }} aria-label="지역 찾기" data-weekly-focus-search="1" placeholder="구·시 이름으로 찾기 (예: 해운대, 수성, 청주)" style={{ ...styles.select, width: '100%', maxWidth: 360, fontSize: 13, boxSizing: 'border-box' }} />
+        {fq.trim() && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{fHits.map((s) => <button key={s.full} type="button" data-weekly-focus-hit={s.full} onClick={() => pickFocus(s.full)} style={{ border: `1px solid ${PALETTE.accent}`, background: PALETTE.accentSoft, color: PALETTE.textPrimary, borderRadius: 999, padding: '5px 10px', fontSize: 12, cursor: 'pointer' }}>{s.full.replace(/>/g, ' › ')}</button>)}{!fHits.length && <span style={{ fontSize: 12, color: PALETTE.textMuted }}>부동산원이 매주 조사하는 지역에는 없어요(군 지역은 대부분 빠져 있어요).</span>}</div>}
+        {fc && (
+          <div style={{ marginTop: 12 }}>
+            <p data-weekly-focus-text="1" style={{ fontSize: 13.5, lineHeight: 1.75, margin: '0 0 8px' }}>
+              이번 주 <b>{fc.self.name}</b> 아파트값은 <Pct v={fc.self.wow} />{streakText(fc.self) && ` (${streakText(fc.self)})`}이에요. 13주 동안 <Pct v={fc.self.chg13} />, 1년 동안 <Pct v={fc.self.chg52} /> 움직였어요.
+              {fc.up != null && <> 안에 있는 {fc.rows.length}곳 가운데 오른 곳 <b>{fc.up}</b>, 그대로 {fc.flat}, 내린 곳 <b>{fc.down}</b>이에요.</>}
+              {fc.rank && <> 같은 시·도 {fc.of}곳 중 상승률 <b>{fc.rank}번째</b>예요.</>}
+            </p>
+            <RegionTable rows={fc.rows} styles={styles} />
+          </div>
+        )}
+      </div>
+
       <div style={styles.card} className="ui-card" data-weekly-article="1">
         <h2 style={{ ...styles.sectionTitle, marginBottom: 4 }}>📰 주간 아파트값 시황</h2>
         <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '0 0 10px' }}>
@@ -106,13 +136,14 @@ export default function WeeklyMarket({ styles }) {
       <div style={styles.card} className="ui-card" data-weekly-watch="1">
         <h2 style={styles.sectionTitle}>⭐ 관심 지역</h2>
         <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-          {[...r.watch.filter((g) => g.rows.length), ...(customRows.length ? [{ group: '내가 추가한 지역', rows: customRows }] : [])].map((g) => (
+          {[...(hideBase ? [] : r.watch.filter((g) => g.rows.length)), ...(customRows.length ? [{ group: '내가 추가한 지역', rows: customRows }] : [])].map((g) => (
             <div key={g.group}>
               <div style={{ fontSize: 12.5, fontWeight: 800, color: PALETTE.accentDark, marginBottom: 4 }}>{g.group}</div>
               <RegionTable rows={g.rows} styles={styles} onRemove={g.group === '내가 추가한 지역' ? (f) => saveCustom(custom.filter((x) => x !== f)) : null} />
             </div>
           ))}
         </div>
+        <button type="button" className="no-print" data-weekly-hide-base={hideBase ? 1 : 0} onClick={() => { const v = !hideBase; setHideBase(v); try { localStorage.setItem(BASE_KEY, v ? '1' : '0'); } catch (e) { /* 저장 못 함 */ } }} style={{ marginTop: 10, border: 'none', background: 'none', padding: 0, color: PALETTE.accentDark, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{hideBase ? '기본 지역(성남·동탄·부산 등) 다시 보기' : '기본 지역(성남·동탄·부산 등) 숨기기'}</button>
         <div style={{ marginTop: 12 }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="지역 찾아 추가 (예: 송파, 해운대, 수지)" data-weekly-search="1"
             style={{ ...styles.select, width: '100%', maxWidth: 360, fontSize: 13, boxSizing: 'border-box' }} />

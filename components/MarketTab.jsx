@@ -10,6 +10,7 @@ import {
 } from '../lib/ui-helpers';
 import TradeReport from './TradeReport';
 import PeriodBar from './PeriodBar';
+import RegionSearch from './RegionSearch';
 import DailyReport from './DailyReport';
 import WeeklyMarket from './WeeklyMarket';
 import RegionBrief from './RegionBrief';
@@ -24,10 +25,10 @@ const SECTION_META = {
   market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
   onbid: { icon: '🔨', title: '공매 물건', desc: '캠코 온비드에 나온 공매 부동산을 지역별로 봅니다.' }, // v370
   brief: { icon: '📋', title: '지역 리포트', desc: '지역 하나의 지금 분위기(부동산원 주간·월간, 실거래 12개월, 신고가, 규제, 재개발 진행)를 한 장으로 봅니다(지역 선택과 무관).' }, // v316
-  candidates: { icon: '🧭', title: '후보 비교', desc: '매수 후보 지역(성남 원도심·경기 규제/비규제·서울 재개발 축·부산)을 부동산원 주간·월간, 실거래 거래량·평당가·신고가 비율, 84형 가격, 규제로 한 표에 놓고 봅니다(지역 선택과 무관).' }, // v318
+  candidates: { icon: '🧭', title: '후보 비교', desc: '매수 후보 지역(성남 원도심·경기 규제/비규제·서울 재개발 축·부산, 직접 추가한 지역)을 부동산원 주간·월간, 실거래 거래량·평당가·신고가 비율, 84형 가격, 규제로 한 표에 놓고 봅니다(지역 선택과 무관).' }, // v318
   policy: { icon: '🏛️', title: '정책·대출 소식', desc: '국토부·재정경제부·금융위 보도자료와 성남시 고시공고 중 부동산 관련만 모아 대출·세제·규제·공급·정비로 나눠 봅니다(지역 선택과 무관).' }, // v325
   weekly: { icon: '📰', title: '주간 시황', desc: '한국부동산원 주간 아파트값으로 전국·관심 지역 흐름을 기사처럼 정리합니다(지역 선택과 무관).' }, // v314
-  daily: { icon: '🗓️', title: '수도권 일일 신고', desc: '매일 아침 저장한 수도권 새 실거래 신고를 날짜별로 봅니다(지역 선택과 무관).' },
+  daily: { icon: '🗓️', title: '일일 신고', desc: '매일 새로 공개된 아파트 매매 신고를 봅니다. 수도권이 기본이고, 전국 어느 지역이든 골라 볼 수 있어요.' },
   report: { icon: '🧾', title: '실거래 리포트', desc: '불러온 기간 전체 거래에서 신고가·주요 거래를 블로그 글처럼 정리합니다.' },
 };
 const METRIC_VIEWS = [['overview', '요약'], ['intensity', '시장강도'], ['compare', '가격비교'], ['momentum', '상승 모멘텀'], ['volume', '거래량'], ['highs', '신고가·하락'], ['distribution', '가격분포'], ['signals', '시장신호']];
@@ -98,7 +99,7 @@ export default function MarketTab({
           <PolicyNews styles={styles} />
         </div>
       )}
-      {section !== 'pick' && section !== 'onbid' && section !== 'daily' && section !== 'brief' && section !== 'candidates' && section !== 'policy' && (
+      {section !== 'pick' && section !== 'onbid' && section !== 'daily' && section !== 'brief' && section !== 'candidates' && section !== 'policy' && section !== 'weekly' && (
       <div style={{ ...styles.card, marginBottom: 12 }} className="ui-card no-print">
         <label style={styles.label}>분석할 지역 추가</label>
         <select
@@ -119,6 +120,7 @@ export default function MarketTab({
             );
           })}
         </select>
+        <div style={{ marginTop: 8 }}><RegionSearch onPick={(h) => addRegionAndFetch(h.code)} placeholder="이름으로 찾아 추가 (예: 부산, 해운대, 대전 유성)" styles={styles} /></div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
           {selected.map((code) => (
             <span key={code} style={styles.chip}>

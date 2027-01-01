@@ -8,6 +8,11 @@ import {
   PALETTE, fmtPct, fmtWon, fmtManwon, labelFor, labelWithNew,
 } from '../lib/ui-helpers';
 import { supplyPyeong } from '../lib/pyeong';
+import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
+import { CAPITAL_SIDOS } from '../lib/daily-report';
+import { scopeOf } from '../lib/daily-local';
+import RegionSearch from './RegionSearch';
+import DailyLocal from './DailyLocal';
 import { dailyInsights, rentScope } from '../lib/daily-insights';
 
 // v250: 시장분석 "일일 신고" — 매일 아침 크론(app/api/daily-snapshot)이 저장한 수도권 리포트를 보여준다(블로그식).
@@ -31,10 +36,15 @@ const ymdOf = (t) => `${t.y}.${String(t.m).padStart(2, '0')}.${String(t.d).padSt
 const SIDO_PREFIX = { 서울: '11', 인천: '28', 경기: '41' };
 export const passDailyFilter = (code, sido, region) => {
   const c = String(code || '');
-  if (region) return c === region;
+  if (region) return c === region || (/0$/.test(region) && c.slice(0, 4) === region.slice(0, 4)); // 수원시(41110)를 고르면 그 안의 구까지
   if (sido && SIDO_PREFIX[sido]) return c.startsWith(SIDO_PREFIX[sido]);
   return true;
 };
+
+// v377: 고른 지역 기억 — { on: 지금 보는 것(null이면 수도권), picks: 최근 고른 것 }
+const SCOPE_KEY = 'apt-dashboard-daily-scope';
+const okPick = (x) => x && typeof x.label === 'string' && scopeOf(REGION_GROUPS, x.code) ? { code: String(x.code), label: x.label.slice(0, 40) } : null;
+const LOCAL_SIDOS = SIDO_AGGREGATES.filter((a) => !CAPITAL_SIDOS.includes(a.sido));
 
 function Row({ t, rank, high, onOpen, styles }) {
   return (
@@ -65,6 +75,21 @@ export default function DailyReport({ setSelectedApt, styles }) {
   const [sidoF, setSidoF] = useState(''); // v263: '' | 서울 | 인천 | 경기
   const [regionF, setRegionF] = useState(''); // v263: 지역코드(지역 표에서 누름)
 
+  const [scope, setScope] = useState({ on: null, picks: [] });
+  // 수도권 안이면 아래 리포트를 거르고, 밖이면 DailyLocal로 바꿔 보여 준다
+  const applyPick = (x) => {
+    const s = x && scopeOf(REGION_GROUPS, x.code); setHighLimit(15);
+    setSidoF(s?.capital && s.whole ? { 서울특별시: '서울', 인천광역시: '인천', 경기도: '경기' }[s.sido] : '');
+    setRegionF(s?.capital && !s.whole ? x.code : '');
+  };
+  const saveScope = (next) => { setScope(next); try { localStorage.setItem(SCOPE_KEY, JSON.stringify(next)); } catch { /* 저장 못 함 */ } };
+  const pickScope = (x) => { const on = x ? { code: x.code, label: x.label } : null; applyPick(on); saveScope({ on, picks: on ? (scope.picks.some((p) => p.code === on.code) ? scope.picks : [on, ...scope.picks].slice(0, 8)) : scope.picks }); };
+  const dropPick = (code) => { const gone = scope.on?.code === code; if (gone) applyPick(null); saveScope({ on: gone ? null : scope.on, picks: scope.picks.filter((p) => p.code !== code) }); };
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem(SCOPE_KEY) || 'null'); const picks = (Array.isArray(v?.picks) ? v.picks : []).map(okPick).filter(Boolean).slice(0, 8); const on = okPick(v?.on); setScope({ on, picks }); if (on) applyPick(on); } catch { /* 없음 */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const local = scope.on && !scopeOf(REGION_GROUPS, scope.on.code)?.capital ? scope.on : null;
+
   useEffect(() => {
     let cancelled = false;
     setData((d) => ({ ...d, loading: true }));
@@ -84,9 +109,10 @@ export default function DailyReport({ setSelectedApt, styles }) {
   const fTrades = r ? (r.trades || []).filter(pass) : [];
   const fRegions = r ? (r.byRegion || []).filter((g) => passDailyFilter(g.code, sidoF, '')) : [];
   const filtered = Boolean(sidoF || regionF);
-  const fTotal = regionF ? (r?.byRegion || []).find((g) => g.code === regionF)?.n || 0
+  const inRegion = (r?.byRegion || []).filter((g) => passDailyFilter(g.code, '', regionF));
+  const fTotal = regionF ? inRegion.reduce((s, g) => s + g.n, 0)
     : (sidoF ? (r?.bySido?.[sidoF] || 0) : (r?.total || 0));
-  const fHighCount = regionF ? (r?.byRegion || []).find((g) => g.code === regionF)?.h || 0
+  const fHighCount = regionF ? inRegion.reduce((s, g) => s + (g.h || 0), 0)
     : (sidoF ? fRegions.reduce((s, g) => s + (g.h || 0), 0) : (r?.highCount || 0));
   const tops = fTrades.slice(0, 20);
   // v310: 오늘 숫자 읽기 — 지역 필터를 따른다(권역 비율은 필터와 무관하게 수도권 전체 표에서)
@@ -109,7 +135,25 @@ export default function DailyReport({ setSelectedApt, styles }) {
   }));
 
   return (
-    <div style={{ display: 'grid', gap: 12 }} data-daily-report="1">
+    <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }} data-daily-report="1">
+      <div style={styles.card} className="ui-card no-print" data-daily-scope={scope.on?.code || 'capital'}>
+        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>어느 지역을 볼까요?</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          <button type="button" data-daily-pick="capital" onClick={() => pickScope(null)} style={pill(!scope.on)}>수도권 전체</button>
+          {scope.picks.map((x) => (
+            <span key={x.code} style={{ ...pill(scope.on?.code === x.code), display: 'inline-flex', alignItems: 'center', gap: 2, padding: '0 4px 0 12px' }}>
+              <button type="button" data-daily-pick={x.code} onClick={() => pickScope(x)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', padding: '6px 0', cursor: 'pointer' }}>{x.label}</button>
+              <button type="button" aria-label={`${x.label} 빼기`} data-daily-drop={x.code} onClick={() => dropPick(x.code)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', padding: '6px 8px', cursor: 'pointer' }}>✕</button>
+            </span>
+          ))}
+          <select aria-label="다른 시·도" data-daily-sido-select="1" value="" onChange={(e) => { const a = LOCAL_SIDOS.find((x) => x.code === e.target.value); if (a) pickScope({ code: a.code, label: a.name }); }} style={{ ...styles.select, width: 'auto', fontSize: 12, padding: '5px 8px' }}>
+            <option value="">다른 시·도 고르기</option>{LOCAL_SIDOS.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+          </select>
+        </div>
+        <RegionSearch onPick={pickScope} styles={styles} />
+      </div>
+      {local && <DailyLocal scope={local} onPickRegion={pickScope} setSelectedApt={setSelectedApt} styles={styles} Row={Row} />}
+      {!local && <>
       <div style={styles.card} className="ui-card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
           <h2 style={{ ...styles.sectionTitle, margin: 0 }}>수도권 일일 신고</h2>
@@ -240,13 +284,13 @@ export default function DailyReport({ setSelectedApt, styles }) {
               <span style={{ fontSize: 12, fontWeight: 700, color: PALETTE.textSecondary, marginRight: 2 }}>지역</span>
               {['', '서울', '인천', '경기'].map((s) => (
                 <button key={s || 'all'} type="button" data-daily-sido={s || 'all'}
-                  onClick={() => { setSidoF(s); setRegionF(''); setHighLimit(15); }}
+                  onClick={() => { if (scope.on) saveScope({ ...scope, on: null }); setSidoF(s); setRegionF(''); setHighLimit(15); }}
                   style={pill(!regionF && sidoF === s)}>
                   {s || '수도권 전체'}
                 </button>
               ))}
               {regionF && (
-                <button type="button" onClick={() => { setRegionF(''); setHighLimit(15); }} style={pill(true)} data-daily-region-chip="1">
+                <button type="button" onClick={() => { if (scope.on) saveScope({ ...scope, on: null }); setRegionF(''); setHighLimit(15); }} style={pill(true)} data-daily-region-chip="1">
                   {labelWithNew(regionF)} ✕
                 </button>
               )}
@@ -289,7 +333,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
                 <tbody>
                   {fRegions.slice(0, sidoF ? 60 : 25).map((g) => (
                     <tr key={g.code} data-daily-region={g.code} style={{ cursor: 'pointer', background: regionF === g.code ? PALETTE.accentSoft : undefined }}
-                      onClick={() => { setRegionF(regionF === g.code ? '' : g.code); setHighLimit(15); }}>
+                      onClick={() => { if (scope.on) saveScope({ ...scope, on: null }); setRegionF(regionF === g.code ? '' : g.code); setHighLimit(15); }}>
                       <td style={{ ...styles.td, fontWeight: 700, color: regionF === g.code ? PALETTE.accentDark : undefined }}>{labelWithNew(g.code)}</td>
                       <td style={styles.td}>{g.n}건</td>
                       <td style={{ ...styles.td, color: g.h ? PALETTE.up : PALETTE.textMuted }}>{g.h}건</td>
@@ -301,6 +345,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

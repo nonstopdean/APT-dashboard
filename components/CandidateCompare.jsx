@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { CANDIDATES, CANDIDATE_GROUPS, SORTS, candidateRow, sortRows } from '../lib/candidates';
+import { REGION_GROUPS, regionLabel } from '../lib/regions';
+import { leafRegions } from '../lib/daily-report';
+import RegionSearch from './RegionSearch';
 import { REG_AS_OF } from '../lib/regulation-status';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 
@@ -20,11 +23,31 @@ const streakTxt = (r) => {
 };
 const MOOD_COLOR = { 매수세: '#B91C1C', '상승 둔화': '#C2410C', 상승: '#DC2626', 관망: '#1D4ED8', '저가 매수': '#0F766E', 하락: '#2563EB', 보합: '#64748B' };
 
+// v377: 직접 추가한 지역(전국 구·시·군, 최대 10곳)
+const MINE_KEY = 'apt-dashboard-candidates-mine';
+const LEAF = new Set(leafRegions(REGION_GROUPS, REGION_GROUPS.map((g) => g.sido)).map((r) => r.code));
+const FIXED = new Set(CANDIDATES.map((c) => c.code));
+const canAdd = (h) => LEAF.has(h.code);
+const GROUPS = [{ id: 'mine', label: '내가 추가' }, ...CANDIDATE_GROUPS];
+
 export default function CandidateCompare({ styles, onOpenBrief = null }) {
   const [briefs, setBriefs] = useState({}); // code → { ok, d } | { error }
   const [sortId, setSortId] = useState('group');
-  const [groups, setGroups] = useState(() => new Set(CANDIDATE_GROUPS.map((g) => g.id)));
+  const [groups, setGroups] = useState(() => new Set(GROUPS.map((g) => g.id)));
   const [freeOnly, setFreeOnly] = useState(false);
+
+  const [mine, setMine] = useState([]);
+  const asked = useRef(new Set());
+  const saveMine = (next) => { setMine(next); try { localStorage.setItem(MINE_KEY, JSON.stringify(next)); } catch { /* 저장 못 함 */ } };
+  const addMine = (h) => { setGroups((p) => new Set([...p, FIXED.has(h.code) ? CANDIDATES.find((c) => c.code === h.code).group : 'mine'])); if (!FIXED.has(h.code) && !mine.includes(h.code)) saveMine([h.code, ...mine].slice(0, 10)); };
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); if (Array.isArray(v)) setMine([...new Set(v)].filter((c) => LEAF.has(c) && !FIXED.has(c)).slice(0, 10)); } catch { /* 없음 */ } }, []);
+  useEffect(() => {
+    mine.filter((c) => !asked.current.has(c)).forEach((code) => {
+      asked.current.add(code);
+      fetch(`/api/region-brief?code=${code}`).then((r) => r.json()).catch(() => null).then((d) => setBriefs((p) => ({ ...p, [code]: d?.ok ? { ok: true, d } : { error: true } })));
+    });
+  }, [mine]);
+  const list = useMemo(() => [...mine.map((code) => ({ code, group: 'mine', reason: '내가 추가한 지역' })), ...CANDIDATES], [mine]);
 
   useEffect(() => {
     let dead = false;
@@ -45,12 +68,12 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
     return () => { dead = true; };
   }, []);
 
-  const rows = useMemo(() => CANDIDATES.map((c) => ({ ...candidateRow(briefs[c.code]?.d || null, c), loaded: Boolean(briefs[c.code]), failed: Boolean(briefs[c.code]?.error) })), [briefs]);
-  const shown = useMemo(() => sortRows(rows.filter((r) => groups.has(r.group) && (!freeOnly || r.regFree === true)), sortId), [rows, groups, freeOnly, sortId]);
-  const done = Object.keys(briefs).length;
+  const rows = useMemo(() => list.map((c) => ({ ...candidateRow(briefs[c.code]?.d || null, c), loaded: Boolean(briefs[c.code]), failed: Boolean(briefs[c.code]?.error) })), [briefs, list]);
+  const shown = useMemo(() => sortRows(rows.filter((r) => groups.has(r.group) && (!freeOnly || r.regFree === true)), sortId, list.map((c) => c.code)), [rows, groups, freeOnly, sortId, list]);
+  const done = list.filter((c) => briefs[c.code]).length;
   const weekDesc = Object.values(briefs).find((b) => b.d?.weekly?.weekDesc)?.d.weekly.weekDesc;
   const completeYm = Object.values(briefs).find((b) => b.d?.trades?.completeYm)?.d.trades.completeYm;
-  const groupLabel = Object.fromEntries(CANDIDATE_GROUPS.map((g) => [g.id, g.label]));
+  const groupLabel = Object.fromEntries(GROUPS.map((g) => [g.id, g.label]));
 
   // 열마다 1위(값이 2개 이상일 때만)
   const best = useMemo(() => {
@@ -76,7 +99,7 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
     <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }} data-candidate-compare="1">
       <div style={styles.card} className="ui-card">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-          {CANDIDATE_GROUPS.map((g) => (
+          {GROUPS.filter((g) => g.id !== 'mine' || mine.length).map((g) => (
             <button key={g.id} type="button" onClick={() => toggleGroup(g.id)} data-cand-group={g.id}
               style={{ padding: '5px 10px', borderRadius: 999, fontSize: 12, cursor: 'pointer', border: `1px solid ${groups.has(g.id) ? PALETTE.accent : PALETTE.border}`, background: groups.has(g.id) ? PALETTE.accentSoft : PALETTE.panel, color: groups.has(g.id) ? PALETTE.accentDark : PALETTE.textSecondary, fontWeight: groups.has(g.id) ? 700 : 500 }}>
               {g.label}
@@ -90,8 +113,9 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
             {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
           </select>
         </div>
+        <div style={{ marginTop: 10 }}><RegionSearch onPick={addMine} filter={canAdd} placeholder="비교할 지역 추가 (예: 해운대, 대구 수성)" styles={styles} /></div>
         <div style={{ fontSize: 11, color: PALETTE.textSecondary, marginTop: 8 }}>
-          {done < CANDIDATES.length ? `불러오는 중… ${done}/${CANDIDATES.length}곳` : `${CANDIDATES.length}곳 모두 불러옴`}
+          {done < list.length ? `불러오는 중… ${done}/${list.length}곳` : `${list.length}곳 모두 불러옴`}
           {weekDesc ? ` · 부동산원 주간 ${weekDesc} 기준` : ''}
           {completeYm ? ` · 실거래는 신고 끝난 ${String(completeYm).slice(0, 4)}.${String(completeYm).slice(4)}까지 최근 3개월 vs 직전 3개월` : ''}
         </div>
@@ -125,7 +149,7 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
                       style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: PALETTE.accentDark, fontWeight: 700, fontSize: 12, textAlign: 'left' }}>
                       {(r.label || r.code).replace(/^(경기|서울|부산) /, '')}
                     </button>
-                    <div style={{ fontSize: 10, color: PALETTE.textSecondary, marginTop: 2 }}>{groupLabel[r.group]}</div>
+                    <div style={{ fontSize: 10, color: PALETTE.textSecondary, marginTop: 2 }}>{groupLabel[r.group]}{r.group === 'mine' && <button type="button" data-cand-drop={r.code} aria-label={`${regionLabel(r.code)} 빼기`} onClick={() => saveMine(mine.filter((c) => c !== r.code))} style={{ border: 'none', background: 'none', color: PALETTE.textMuted, cursor: 'pointer', padding: '2px 6px' }}>✕</button>}</div>
                   </td>
                   <td style={{ ...td, textAlign: 'left', whiteSpace: 'normal', minWidth: 96, maxWidth: 120, fontSize: 11, color: r.regFree ? '#0F766E' : PALETTE.textPrimary, fontWeight: r.regFree ? 700 : 500 }}>{r.loaded ? r.reg : '…'}</td>
                   {!r.loaded ? <td style={{ ...td, textAlign: 'left', color: PALETTE.textSecondary }} colSpan={11}>불러오는 중…</td>
@@ -154,7 +178,7 @@ export default function CandidateCompare({ styles, onOpenBrief = null }) {
 
       <div style={{ ...styles.card, fontSize: 11.5, color: PALETTE.textSecondary, lineHeight: 1.7 }} className="ui-card" data-cand-notes="1">
         <div style={{ fontWeight: 700, color: PALETTE.textPrimary, marginBottom: 4 }}>읽는 법 · 한계</div>
-        <div>· 후보는 수도권·부산에서 비교용으로 고른 지역이고 추천이 아니에요. 지역 이름에 마우스를 올리면 고른 이유, 누르면 그 지역 리포트가 열려요.</div>
+        <div>· 기본 후보는 수도권·부산에서 비교용으로 고른 지역이고 추천이 아니에요. 다른 지역은 위에서 찾아 10곳까지 더할 수 있어요. 지역 이름에 마우스를 올리면 고른 이유, 누르면 그 지역 리포트가 열려요.</div>
         <div>· 주간·연속·13주·1년 = 한국부동산원 주간 매매가격지수(표본 시세). 평균 매매가 = 부동산원 월간. 거래·평당가·신고가·84형 = 국토부 실거래(직거래·해제 제외).</div>
         <div>· 신고가는 최근 1년 안 최고가를 넘은 거래예요(역대 최고 아님). 오르는 동네일수록 높게 나와요. 84형은 6개월 거래 3건 미만이면 비워요.</div>
         <div>· 규제는 손으로 정리한 자료({REG_AS_OF} 기준, 언론 보도로 확인)예요. 서울·경기 12곳 토지거래허가는 2027.6.30까지 연장됐고, 동탄·기흥·구리는 2026.7.1부터 규제지역이에요. "조정대상지역 아닌 곳"은 비거주 1주택 비과세의 첫 조건일 뿐, 다른 요건은 세무사 확인이 필요해요.</div>
