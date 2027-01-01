@@ -1,4 +1,5 @@
 import { collectOnbid, groupOnbid, USES } from '../../../lib/onbid';
+import { hedged } from '../../../lib/hedge';
 import { REGION_GROUPS } from '../../../lib/regions';
 
 export const runtime = 'nodejs';
@@ -18,11 +19,12 @@ export async function GET(request) {
   try { key = decodeURIComponent(key); } catch { /* 이미 풀린 키 */ }
   const merged = sido === '광주광역시' || sido === '전라남도'; // 2026.7 합쳐진 시·도는 새 이름부터
   const stop = AbortSignal.timeout(50000);
-  const get = async (params) => {
-    const res = await fetch(`${BASE}?${new URLSearchParams({ serviceKey: key, ...params })}`, { cache: 'no-store', signal: AbortSignal.any([stop, AbortSignal.timeout(22000)]) }).catch((e) => { if (e?.name === 'TimeoutError' && !stop.aborted) return null; throw e; });
-    if (!res) return { status: 504, text: '' };
+  // 정상은 1~3초인데 가끔 20초 넘게 끌다가 504를 낸다 → 5초 안에 답이 없으면 겹쳐서 다시 묻는다(모두 4번까지).
+  const get = (params) => hedged(async (signal) => {
+    const res = await fetch(`${BASE}?${new URLSearchParams({ serviceKey: key, ...params })}`, { cache: 'no-store', signal: AbortSignal.any([signal, stop]) });
+    if (res.status >= 500) throw new Error(`HTTP_${res.status}`);
     return { status: res.status, text: await res.text() };
-  };
+  }, { gapMs: 5000, max: 4 });
   try {
     const r = await collectOnbid(get, merged ? ['전남광주통합특별시', sido] : [sido], { use });
     if (r.error) return no(r.error, 502);
@@ -30,5 +32,5 @@ export async function GET(request) {
     const mine = new Set(REGION_GROUPS.find((g) => g.sido === sido).items.map((x) => x.code));
     const items = groupOnbid(r.items, REGION_GROUPS, t).filter((x) => !merged || mine.has(x.code));
     return Response.json({ ok: true, sido, use, at: t, raw: r.items.length, cut: r.cut, items, source: '한국자산관리공사 온비드' }, { headers: { 'Cache-Control': 'public, s-maxage=10800, stale-while-revalidate=10800' } });
-  } catch (e) { return no(e?.name === 'TimeoutError' ? 'TIMEOUT' : 'FETCH', 502); }
+  } catch (e) { return no(stop.aborted ? 'TIMEOUT' : /^HTTP_\d+$/.test(e?.message) ? e.message : 'FETCH', 502); }
 }

@@ -52,6 +52,8 @@ test('실제 이름에서 지번과 지분 읽기', () => {
   assert.equal(j('경기도 양주시 백석읍 오산리 산 27-6 외1필지 다세대주택', '백석읍'), '오산리|산 27-6');
   assert.equal(j('서울특별시 중랑구 중화동 301-77외1 제3층', '중화동'), '|301-77');
   assert.equal(j('경기도 성남시 중원구 갈현동 101동 202호', '갈현동'), '|');
+  assert.equal(j('경주시 황성동537-2, 대흥그린파크 에이동 413호 아파트', '황성동'), '|537-2');
+  assert.equal(j('경상북도 경주시 충효구획1길 53(충효동) 경주웰라움더테라스 제101동', '충효동'), '|');
   assert.equal(j('아파트 한 채', '갈현동'), '|');
   const s = (onbidCltrNm) => groupOnbid([row({ onbidCltrNm })], G, NOW)[0].share;
   assert.equal(s('갈현동 259-2 외 3필지 및 리치하우스(지분 1/2)'), true);
@@ -71,8 +73,7 @@ test('응답 읽기: 오류는 코드만', async () => {
   assert.deepEqual(readOnbid(200, '{"header":{"resultCode":"03"}}'), { items: [], total: 0 });
   assert.equal(readOnbid(200, '{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":{"a":1}},"totalCount":1}}}').items.length, 1);
   assert.deepEqual(readOnbid(200, '{"result":{"resultCode":"03","resultMsg":"NODATA_ERROR"}}'), { items: [], total: 0 });
-  let tries = 0; const late = async () => { tries += 1; return tries <= 2 ? { status: 504, text: '' } : { status: 200, text: '{"header":{"resultCode":"03"}}' }; };
-  assert.deepEqual([(await collectOnbid(late, ['가'], { wait: 1 })).items.length, tries], [0, 4]);
+  assert.equal((await collectOnbid(async () => ({ status: 504, text: '' }), ['가'])).error, 'HTTP_504');
   const asked = [];
   const get = async (p) => { asked.push([p.lctnSdnm, p.pvctTrgtYn, p.pageNo].join()); const n = p.lctnSdnm === '새이름' ? 0 : p.pvctTrgtYn === 'N' ? 5 : 1; const items = Array.from({ length: n }, (_, i) => ({ i })).slice((p.pageNo - 1) * 2, p.pageNo * 2); return { status: 200, text: JSON.stringify({ header: { resultCode: '00' }, body: { items: { item: items }, totalCount: n } }) }; };
   const r = await collectOnbid(get, ['새이름', '옛이름'], { size: 2 });
