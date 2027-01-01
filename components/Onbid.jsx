@@ -5,7 +5,7 @@ import { PALETTE } from '../lib/ui-helpers';
 import { REGION_GROUPS, regionLabel } from '../lib/regions';
 import { withNewName } from '../lib/region-rename';
 import { sidoShort } from '../lib/region-search';
-import { fmtEok } from '../lib/region-brief';
+import { fmtEok, fmtMan } from '../lib/region-brief';
 import { USES, pickOnbid, codesOf } from '../lib/onbid';
 import BuildingCheck from './BuildingCheck';
 
@@ -17,6 +17,7 @@ const ERR = {
   LIMIT: '오늘 온비드에 물어볼 수 있는 횟수를 다 썼어요. 내일 다시 열어 주세요.',
 };
 const time = (s) => (s ? `${Number(s.slice(4, 6))}/${Number(s.slice(6, 8))} ${s.slice(8, 10)}:${s.slice(10, 12)}` : '');
+const won = (v) => (v < 10000 ? `${fmtMan(v)}원` : fmtEok(v)); // 1억 아래는 만원으로
 const m2 = (v) => (v ? `${Math.round(v * 10) / 10}㎡` : '');
 
 export default function Onbid({ styles }) {
@@ -86,15 +87,15 @@ export default function Onbid({ styles }) {
                     <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{x.name || [x.sgg, x.dong, x.jibun].join(' ')}</div>
                     <div style={small}>{[x.kind, x.bld && `건물 ${m2(x.bld)}`, x.land && `땅 ${m2(x.land)}`, x.prpt].filter(Boolean).join(' · ')}</div>
                     <div style={{ display: 'flex', gap: '2px 10px', flexWrap: 'wrap', alignItems: 'baseline', marginTop: 4 }}>
-                      <b style={{ fontSize: 17, color: PALETTE.accentDark }}>{x.min == null ? '최저가 비공개' : fmtEok(x.min)}</b>
-                      {x.eval != null && <span style={{ fontSize: 12.5 }}>감정가 {fmtEok(x.eval)}{x.rate != null && <>의 <b>{x.rate}%</b></>}</span>}
+                      <b style={{ fontSize: 17, color: PALETTE.accentDark }}>{x.min == null ? '최저가 비공개' : won(x.min)}</b>
+                      {x.eval != null && <span style={{ fontSize: 12.5 }}>감정가 {won(x.eval)}{x.rate != null && <>의 <b>{x.rate}%</b></>}</span>}
                     </div>
                     <div style={small}>{x.direct ? '바로 계약 가능(수의계약)' : x.to ? `입찰 ${time(x.from)} ~ ${time(x.to)}` : '입찰 일정 미정'} · {x.fails ? `유찰 ${x.fails}번` : '유찰 없음'}{x.share && <b style={{ color: '#B23A2E' }}> · 지분만 팔아요</b>}</div>
                     {x.rate != null && x.rate < 50 && <div data-onbid-low="1" style={{ ...small, color: '#B23A2E' }}>⚠️ 감정가의 절반도 안 돼요. 세입자 보증금을 떠안아야 하는 집일 수 있으니 꼭 확인하세요.</div>}
                   </div>
                   {on && (
                     <div data-onbid-detail="1" style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 10, paddingTop: 10 }}>
-                      {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${fmtEok(l.min)}`).join(' → ')}</p>}
+                      {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${won(l.min)}`).join(' → ')}</p>}
                       <p style={{ ...small, margin: '0 0 8px' }}>{[x.org && `맡은 곳 ${x.org}`, x.due && `배분요구 마감 ${x.due}`].filter(Boolean).join(' · ')}</p>
                       <div style={row}>
                         {x.url && <a href={x.url} target="_blank" rel="noreferrer" style={{ ...chip(true), textDecoration: 'none' }}>온비드에서 보기 ↗</a>}
