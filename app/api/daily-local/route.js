@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// v377: 수도권 밖(14개 시·도 172곳) 일일 신고. 수도권 작업과 같은 방법(전날 저장본과 비교)이지만 키(dl:*)와 시각이 따로다.
+// v377: 수도권 밖(14개 시·도 173곳) 일일 신고. 수도권 작업과 같은 방법(전날 저장본과 비교)이지만 키(dl:*)와 시각이 따로다.
 // 크론 ?run=1~6(vercel.json, 한국 09:05~): 부를 때마다 오늘 아직 안 받은 지역을 44초 동안 이어서 받는다. 겹치면 먼저 시작한 것만.
 //   dl:seen:<코드> 거래 지문, dl:d:<날짜>:<시·도> 새 거래(100일), dl:index 날짜 목록, dl:state 진행, dl:lastrun 마지막 기록.
 // 읽기 ?code=26000|26440&date= : 새 거래. &highs=1(구·시·군 하나일 때만): 최근 3년 거래와 비교한 신고가(볼 때 계산).
