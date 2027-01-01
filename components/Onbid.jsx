@@ -7,6 +7,7 @@ import { withNewName } from '../lib/region-rename';
 import { sidoShort } from '../lib/region-search';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { USES, pickOnbid, codesOf } from '../lib/onbid';
+import OnbidComps from './OnbidComps';
 import BuildingCheck from './BuildingCheck';
 
 // v370: 시장분석 → 공매 물건. 자료는 /api/onbid(온비드, 지금 입찰 중·예정인 매각 물건).
@@ -95,6 +96,7 @@ export default function Onbid({ styles }) {
                   </div>
                   {on && (
                     <div data-onbid-detail="1" style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 10, paddingTop: 10 }}>
+                      <OnbidComps x={x} />
                       {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${won(l.min)}`).join(' → ')}</p>}
                       <p style={{ ...small, margin: '0 0 8px' }}>{[x.org && `맡은 곳 ${x.org}`, x.due && `배분요구 마감 ${x.due}`].filter(Boolean).join(' · ')}</p>
                       <div style={row}>
