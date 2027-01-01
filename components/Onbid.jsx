@@ -122,7 +122,7 @@ export default function Onbid({ styles }) {
     <>
       <div style={styles.card} className="ui-card" data-onbid="1">
         <h2 style={styles.sectionTitle}>🔨 공매 물건</h2>
-        <p style={{ ...small, margin: '0 0 12px' }}>세금을 못 내 압류된 집이나 공공기관이 파는 부동산이에요. 캠코 온비드에서 지금 입찰 중이거나 곧 입찰하는 매각 물건만 보여 줘요. 법원 경매는 들어 있지 않아요.</p>
+        <p style={{ ...small, margin: '0 0 12px' }}>세금을 못 내 압류된 집이나 공공기관이 파는 부동산이에요. 캠코 온비드에서 지금 입찰 중이거나 곧 입찰하는 매각 물건만 보여 줘요.</p>
         {starMsg && <p data-onbid-star-msg="1" style={{ ...small, color: '#B23A2E', margin: '0 0 8px' }}>{starMsg}</p>}
         {stars.length > 0 && (
           <div data-onbid-stars={stars.length} style={{ background: PALETTE.bg, borderRadius: 12, padding: '10px 10px 4px', marginBottom: 14 }}>

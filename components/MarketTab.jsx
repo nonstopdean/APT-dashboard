@@ -16,14 +16,14 @@ import WeeklyMarket from './WeeklyMarket';
 import RegionBrief from './RegionBrief';
 import CandidateCompare from './CandidateCompare';
 import PolicyNews from './PolicyNews';
-import Onbid from './Onbid'; // v370
+import PublicSale from './PublicSale'; // v370
 import BuyPick from './BuyPick'; // v360: 유료 AI 비서(Assistant.jsx, v358)는 코드만 두고 화면에서 뺐다
 
 // v307: 시장분석센터 한 탭에 12개 보기가 몰려 있던 것을 탭 3개로 나눴다. 단지·지역 비교는 비교분석 탭(CompareTab)으로.
 const SECTION_META = {
   pick: { icon: '🎯', title: '매수 추천', desc: '가진 돈과 조건을 넣으면 대출·세금까지 계산해 살 수 있는 지역과 아파트를 점수 순으로 보여 줍니다(지역 선택과 무관, 무료).' }, // v360
   market: { icon: '📈', title: '시장지표', desc: '조회한 지역 실거래로 가격·거래량·모멘텀·신고가·고점 대비 하락폭을 봅니다.' },
-  onbid: { icon: '🔨', title: '공매 물건', desc: '캠코 온비드에 나온 공매 부동산을 지역별로 봅니다.' }, // v370
+  onbid: { icon: '🔨', title: '경·공매', desc: '온비드 공매 물건을 지역별로 보고, 법원 경매 물건을 담아 관리합니다.' }, // v370
   brief: { icon: '📋', title: '지역 리포트', desc: '지역 하나의 지금 분위기(부동산원 주간·월간, 실거래 12개월, 신고가, 규제, 재개발 진행)를 한 장으로 봅니다(지역 선택과 무관).' }, // v316
   candidates: { icon: '🧭', title: '후보 비교', desc: '매수 후보 지역(성남 원도심·경기 규제/비규제·서울 재개발 축·부산, 직접 추가한 지역)을 부동산원 주간·월간, 실거래 거래량·평당가·신고가 비율, 84형 가격, 규제로 한 표에 놓고 봅니다(지역 선택과 무관).' }, // v318
   policy: { icon: '🏛️', title: '정책·대출 소식', desc: '국토부·재정경제부·금융위 보도자료와 성남시 고시공고 중 부동산 관련만 모아 대출·세제·규제·공급·정비로 나눠 봅니다(지역 선택과 무관).' }, // v325
@@ -93,7 +93,7 @@ export default function MarketTab({
         </div>
       )}
       {section === 'pick' && <BuyPick styles={styles} onOpenOnbid={setViewMode ? () => { setViewMode('onbid'); window.scrollTo(0, 0); } : null} />}
-      {section === 'onbid' && <Onbid styles={styles} />}
+      {section === 'onbid' && <PublicSale styles={styles} />}
       {section === 'policy' && (
         <div style={{ marginBottom: 12 }}>
           <PolicyNews styles={styles} />

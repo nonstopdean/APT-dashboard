@@ -38,7 +38,7 @@ export default function OnbidComps({ x }) {
               {x.direct ? '판매가' : '지금 최저가'}가 {j.kind === 'same' ? '같은 건물 마지막 거래값' : '같은 동 비슷한 크기 집의 중간값'}{gap < 1 ? '과 비슷해요' : `보다 ${gap}% ${j.diff > 0 ? '비싸요' : '싸요'}`}
             </p>
           )}
-          {j?.below && !x.direct && <p style={p}>안 팔려서 값이 내려가면 <b>{Number(j.below.to.slice(4, 6))}/{Number(j.below.to.slice(6, 8))} 마감 회차({won(j.below.min)})</b>부터 실거래보다 싸져요.</p>}
+          {j?.below && !x.direct && <p style={p}>안 팔려서 값이 내려가면 <b>{j.below.to ? `${Number(j.below.to.slice(4, 6))}/${Number(j.below.to.slice(6, 8))} 마감 회차(${won(j.below.min)})` : `${j.below.k}번 더 유찰됐을 때(약 ${won(j.below.min)})`}</b>부터 실거래보다 싸져요.</p>}
           <p style={p}>· 같은 건물 같은 크기: {d.same ? <><b>{won(d.same.amount)}</b> ({day(d.same.date)}{floorOf(d.same.floor)}{d.same.n > 1 ? ` · 2년간 ${d.same.n}건 중 마지막` : ''})</> : x.jibun ? '최근 2년 거래 없음' : '지번이 적혀 있지 않아 못 찾아요'}</p>
           <p style={p}>· {x.dong} 비슷한 크기({a1(x.bld)} 안팎): {d.near.n ? <><b>{won(d.near.med)}</b> (최근 1년 {d.near.n}건 중간값{d.near.n > 1 ? `, ${won(d.near.lo)}~${won(d.near.hi)}` : ''})</> : '최근 1년 거래 없음'}</p>
           {j?.kind === 'near' && d.near.hi > d.near.lo * 2 && <p data-onbid-wide="1" style={{ ...p, color: '#B23A2E' }}>⚠️ 이 동은 집마다 값 차이가 커요. 재개발 구역인지, 지은 지 얼마나 됐는지에 따라 달라서 참고만 하세요.</p>}

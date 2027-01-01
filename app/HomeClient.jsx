@@ -60,7 +60,7 @@ const MORE_TABS = [
   { key: 'analytics', label: '순위·통계' },
   // v307: 시장분석 한 탭에 몰려 있던 기능을 시장지표·일일 신고·실거래 리포트로 나눴다(단지·지역 비교는 비교분석 탭으로).
   { key: 'pick', label: '🎯 매수 추천' }, // v360(유료 AI 비서 v358은 메뉴에서 숨김)
-  { key: 'onbid', label: '🔨 공매 물건' }, // v370
+  { key: 'onbid', label: '🔨 경·공매' }, // v370, v382
   { key: 'market', label: '시장지표' },
   { key: 'brief', label: '지역 리포트' }, // v316
   { key: 'candidates', label: '후보 비교' }, // v318
@@ -4141,7 +4141,7 @@ export default function HomeClient() {
             { key: 'normal', label: '대시보드' },
             { key: 'compare', label: '비교분석' },
             { key: 'pick', label: '매수추천' },
-            { key: 'onbid', label: '공매' },
+            { key: 'onbid', label: '경·공매' },
             { key: 'subscriptions', label: '분양정보' },
             { key: 'analytics', label: '순위·통계' },
             { key: 'market', label: '시장지표' },
