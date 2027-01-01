@@ -15,16 +15,12 @@ async function ask(path, params) {
 const uniq = (rows, k) => [...new Set(rows.map((r) => r[k]).filter(Boolean))];
 export async function GET() {
   if (!(process.env.KOSIS_API_KEY || '').trim()) return Response.json({ ok: false, code: 'CONFIG' }, { status: 500 });
-  const tbl = (id, n) => ask('Param/statisticsParameterData.do', { method: 'getList', itmId: 'ALL', objL1: 'ALL', ...(n > 1 ? { objL2: 'ALL' } : {}), ...(n > 2 ? { objL3: 'ALL' } : {}), prdSe: 'M', newEstPrdCnt: '1', orgId: '116', tblId: id });
-  const ids = ['DT_MLTM_2082', 'DT_MLTM_5328'];
-  const [s1, s2, ...t] = await Promise.all([
-    ask('statisticsSearch.do', { method: 'getList', searchNm: '미분양', resultCount: '40' }),
-    ask('statisticsSearch.do', { method: 'getList', searchNm: '공사완료후 미분양', resultCount: '20' }),
-    ...ids.flatMap((id) => [1, 2, 3].map((n) => tbl(id, n))),
-  ]);
-  const found = (s) => (s.rows ? s.rows.map((r) => [r.ORG_ID, r.TBL_ID, r.TBL_NM, r.STRT_PRD_DE, r.END_PRD_DE]) : s.code);
+  const tbl = (id, n, cnt) => ask('Param/statisticsParameterData.do', { method: 'getList', itmId: 'ALL', ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`objL${i + 1}`, 'ALL'])), prdSe: 'M', newEstPrdCnt: String(cnt), orgId: '116', tblId: id });
+  const [a, ...b] = await Promise.all([tbl('DT_MLTM_2082', 2, 37), tbl('DT_MLTM_5328', 4, 1), tbl('DT_MLTM_5328', 5, 1), tbl('DT_MLTM_5328', 4, 37)]);
+  const pairs = {}; (a.rows || []).forEach((r) => { const k = `${r.C1_NM}|${r.C2_NM}`; (pairs[k] = pairs[k] || {})[r.PRD_DE] = r.DT; });
+  const prds = a.rows ? uniq(a.rows, 'PRD_DE').sort() : [];
   return Response.json({
-    search: found(s1), search2: found(s2),
-    tables: t.map((x, i) => ({ id: ids[Math.floor(i / 3)], dims: (i % 3) + 1, code: x.code, n: x.rows?.length, ...(x.rows ? { nm: uniq(x.rows, 'TBL_NM'), prd: uniq(x.rows, 'PRD_DE'), itm: uniq(x.rows, 'ITM_NM'), unit: uniq(x.rows, 'UNIT_NM'), c1n: uniq(x.rows, 'C1_OBJ_NM'), c1: uniq(x.rows, 'C1_NM').slice(0, 30), c2n: uniq(x.rows, 'C2_OBJ_NM'), c2: uniq(x.rows, 'C2_NM').slice(0, 60), c3: uniq(x.rows, 'C3_NM').slice(0, 20), sample: x.rows.slice(0, 2) } : {}) })),
+    a: a.code || a.rows.length, prds, pairs: Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, prds.map((p) => v[p] ?? '')])),
+    b: b.map((x) => x.code || { n: x.rows.length, prd: uniq(x.rows, 'PRD_DE'), dims: [1, 2, 3, 4, 5].map((k) => [uniq(x.rows, `C${k}_OBJ_NM`), uniq(x.rows, `C${k}_NM`)]), itm: uniq(x.rows, 'ITM_NM'), sample: x.rows.slice(0, 400).map((r) => [r.C1_NM, r.C2_NM, r.C3_NM, r.C4_NM, r.PRD_DE, r.DT]) }),
   }, { headers: { 'Cache-Control': 'public, s-maxage=600' } });
 }
