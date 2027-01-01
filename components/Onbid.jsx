@@ -7,6 +7,7 @@ import { withNewName } from '../lib/region-rename';
 import { sidoShort } from '../lib/region-search';
 import { fmtEok, fmtMan } from '../lib/region-brief';
 import { USES, pickOnbid, codesOf } from '../lib/onbid';
+import { STAR_KEY, MAX_STARS, cleanStars, toggleStar, starStatus, sortStars } from '../lib/onbid-stars';
 import OnbidComps from './OnbidComps';
 import BuildingCheck from './BuildingCheck';
 
@@ -19,6 +20,11 @@ const ERR = {
 };
 const time = (s) => (s ? `${Number(s.slice(4, 6))}/${Number(s.slice(6, 8))} ${s.slice(8, 10)}:${s.slice(10, 12)}` : '');
 const won = (v) => (v < 10000 ? `${fmtMan(v)}원` : fmtEok(v)); // 1억 아래는 만원으로
+const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace(/\D/g, '').slice(0, 12);
+const SIDOS = REGION_GROUPS.map((g) => g.sido);
+const readStars = () => { try { return cleanStars(JSON.parse(localStorage.getItem(STAR_KEY) || '[]'), SIDOS); } catch { return []; } };
+const leftText = (n) => (n === 0 ? '오늘 마감' : `마감 ${n}일 전`);
+const STATE = { wait: '지금 값 확인 중…', error: '지금 값을 받지 못했어요. 아래는 저장할 때 본 내용이에요.', gone: '온비드 목록에서 빠졌어요. 팔렸거나 취소됐거나 새 공고로 바뀌었을 수 있어요. 아래는 저장할 때 본 내용이에요.', ended: '알려진 입찰이 모두 끝났어요. 결과는 온비드에서 확인하세요.', direct: '지금 바로 계약할 수 있어요(수의계약)', tbd: '다음 입찰 일정이 아직 없어요' };
 const m2 = (v) => (v ? `${Math.round(v * 10) / 10}㎡` : '');
 
 export default function Onbid({ styles }) {
@@ -30,18 +36,38 @@ export default function Onbid({ styles }) {
   const [open, setOpen] = useState('');
   const [lot, setLot] = useState(null);
   const asked = useRef({});
+  const [stars, setStars] = useState([]);
+  const [starMsg, setStarMsg] = useState('');
+  const [starOpen, setStarOpen] = useState(true);
+  // 한 시·도·용도를 한 번만 받는다(실패하면 다시 물을 수 있게)
+  const load = (sd, use) => {
+    const k = `${sd}|${use}`;
+    if (asked.current[k]) return asked.current[k];
+    setAll((p) => ({ ...p, [k]: undefined }));
+    asked.current[k] = fetch(`/api/onbid?sido=${encodeURIComponent(sd)}&use=${use}`).then((r) => r.json()).catch(() => null)
+      .then((d) => { if (!d?.ok) asked.current[k] = null; setAll((p) => ({ ...p, [k]: d || { code: 'FETCH' } })); });
+    return asked.current[k];
+  };
   useEffect(() => {
     let v = ''; try { v = localStorage.getItem(LAST) || ''; } catch { /* 저장 막힘 */ }
-    setSido(REGION_GROUPS.some((g) => g.sido === v) ? v : '경기도');
-  }, []);
+    setSido(SIDOS.includes(v) ? v : '경기도');
+    const mine = readStars(); setStars(mine);
+    let off = false; // 관심 물건의 지금 값: 온비드가 몰아 물으면 끊어서 하나씩 차례로
+    (async () => { for (const k of new Set(mine.map((s) => `${s.sido}|${s.x.use}`))) { if (off) return; await load(...k.split('|')); } })(); // eslint-disable-line no-await-in-loop
+    return () => { off = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!sido || asked.current[key]) return;
-    asked.current[key] = true;
-    setAll((p) => ({ ...p, [key]: undefined }));
-    fetch(`/api/onbid?sido=${encodeURIComponent(sido)}&use=${f.use}`).then((r) => r.json()).catch(() => null)
-      .then((d) => { if (!d?.ok) asked.current[key] = false; setAll((p) => ({ ...p, [key]: d || { code: 'FETCH' } })); });
+    if (sido) load(sido, f.use);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setN(20); setOpen(''); setLot(null); };
+  const star = (sd, x) => {
+    const r = toggleStar(readStars(), sd, x, kst()); // 다른 탭에서 바꾼 것도 반영되게 저장본에서 시작
+    if (r.full) { setStarMsg(`관심 물건은 ${MAX_STARS}개까지 담을 수 있어요. 안 보는 물건을 먼저 빼 주세요.`); return; }
+    try { localStorage.setItem(STAR_KEY, JSON.stringify(r.stars)); setStarMsg(''); } catch { setStarMsg('이 브라우저가 저장을 막고 있어서, 창을 닫으면 관심 물건이 사라져요.'); }
+    setStars(r.stars);
+  };
+  const starRows = useMemo(() => { const now = kst(); return sortStars(stars.map((s) => ({ ...starStatus(s, all[`${s.sido}|${s.x.use}`], now), star: s }))); }, [stars, all]);
+  const starred = new Set(stars.map((s) => s.x.id));
   const pickSido = (v) => { setSido(v); set('code', ''); try { localStorage.setItem(LAST, v); } catch { /* 저장 막힘 */ } };
   const d = all[key];
   const regions = REGION_GROUPS.find((g) => g.sido === sido)?.items || [];
@@ -51,11 +77,58 @@ export default function Onbid({ styles }) {
   const sel = { ...styles.select, width: 'auto', maxWidth: '100%', fontSize: 13 };
   const row = { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 };
   const small = { fontSize: 12, color: PALETTE.textSecondary, lineHeight: 1.6 };
+  // 관심 물건에만 붙는 줄: 남은 날과 저장한 뒤 값 변화
+  const starLine = ({ state, diff, left, star: st }) => (
+    <div data-star-line="1" style={{ ...small, color: PALETTE.textPrimary }}>
+      {STATE[state] ? <span style={{ color: state === 'gone' || state === 'ended' || state === 'error' ? '#B23A2E' : undefined }}>{STATE[state]}</span> : <b style={{ color: left <= 3 ? '#B23A2E' : PALETTE.accentDark }}>{state === 'soon' ? '입찰 전' : state === 'open' ? '입찰 중' : '다음 회차'} · {leftText(left)}</b>}
+      {diff != null && diff !== 0 && <> · 저장할 때보다 <b style={{ color: diff < 0 ? PALETTE.down : PALETTE.up }}>{won(Math.abs(diff))} {diff < 0 ? '내려갔어요' : '올랐어요'}</b> ({won(st.x.min)} → {won(st.x.min + diff)})</>}
+      {diff === 0 && ' · 저장할 때와 같은 값'}
+    </div>
+  );
+  // 물건 한 칸. info가 있으면 관심 목록에서 그리는 것
+  const card = (x, info) => {
+    const ok = info ? `s:${x.id}` : x.id; const on = open === ok;
+    return (
+      <div key={x.id} {...(info ? { 'data-onbid-star-item': x.id, 'data-star-state': info.state } : { 'data-onbid-item': x.id })} style={{ position: 'relative', border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, borderRadius: 12, padding: '12px 14px', marginBottom: 8, background: PALETTE.panel }}>
+        <button type="button" data-onbid-star={starred.has(x.id) ? 1 : 0} aria-pressed={starred.has(x.id)} aria-label={starred.has(x.id) ? '관심 물건에서 빼기' : '관심 물건에 담기'} title={starred.has(x.id) ? '관심 물건에서 빼기' : '관심 물건에 담기'} onClick={() => star(info ? info.star.sido : sido, x)} style={{ position: 'absolute', top: 4, right: 4, width: 40, height: 40, border: 'none', background: 'none', fontSize: 20, lineHeight: 1, color: starred.has(x.id) ? '#F59E0B' : PALETTE.textMuted, cursor: 'pointer' }}>{starred.has(x.id) ? '★' : '☆'}</button>
+        <div role="button" tabIndex={0} onClick={() => setOpen(on ? '' : ok)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(on ? '' : ok); }} style={{ cursor: 'pointer' }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.5, paddingRight: 34, overflowWrap: 'anywhere' }}>{x.name || [x.sgg, x.dong, x.jibun].join(' ')}</div>
+          <div style={small}>{[x.kind, x.bld && `건물 ${m2(x.bld)}`, x.land && `땅 ${m2(x.land)}`, x.prpt].filter(Boolean).join(' · ')}</div>
+          <div style={{ display: 'flex', gap: '2px 10px', flexWrap: 'wrap', alignItems: 'baseline', marginTop: 4 }}>
+            <b style={{ fontSize: 17, color: PALETTE.accentDark }}>{x.min == null ? '최저가 비공개' : won(x.min)}</b>
+            {x.eval != null && <span style={{ fontSize: 12.5 }}>감정가 {won(x.eval)}{x.rate != null && <>의 <b>{x.rate}%</b></>}</span>}
+          </div>
+          {info && starLine(info)}
+          <div style={small}>{x.direct ? '바로 계약 가능(수의계약)' : x.to ? `입찰 ${x.from ? time(x.from) : ''} ~ ${time(x.to)}` : '입찰 일정 미정'} · {x.fails ? `유찰 ${x.fails}번` : '유찰 없음'}{x.share && <b style={{ color: '#B23A2E' }}> · 지분만 팔아요</b>}</div>
+          {x.rate != null && x.rate < 50 && <div data-onbid-low="1" style={{ ...small, color: '#B23A2E' }}>⚠️ 감정가의 절반도 안 돼요. 세입자 보증금을 떠안아야 하는 집일 수 있으니 꼭 확인하세요.</div>}
+        </div>
+        {on && (
+          <div data-onbid-detail="1" style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 10, paddingTop: 10 }}>
+            <OnbidComps x={x} />
+            {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${won(l.min)}`).join(' → ')}</p>}
+            <p style={{ ...small, margin: '0 0 8px' }}>{[x.org && `맡은 곳 ${x.org}`, x.due && `배분요구 마감 ${x.due}`].filter(Boolean).join(' · ')}</p>
+            <div style={row}>
+              {x.url && <a href={x.url} target="_blank" rel="noreferrer" style={{ ...chip(true), textDecoration: 'none' }}>온비드에서 보기 ↗</a>}
+              {x.code && x.dong && x.jibun && <button type="button" data-onbid-lot="1" onClick={() => setLot({ code: x.code, pick: { dong: x.dong, jibun: x.jibun, n: x.id } })} style={chip(false)}>🏗️ 정비구역·건물 확인</button>}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <div style={styles.card} className="ui-card" data-onbid="1">
         <h2 style={styles.sectionTitle}>🔨 공매 물건</h2>
         <p style={{ ...small, margin: '0 0 12px' }}>세금을 못 내 압류된 집이나 공공기관이 파는 부동산이에요. 캠코 온비드에서 지금 입찰 중이거나 곧 입찰하는 매각 물건만 보여 줘요. 법원 경매는 들어 있지 않아요.</p>
+        {starMsg && <p data-onbid-star-msg="1" style={{ ...small, color: '#B23A2E', margin: '0 0 8px' }}>{starMsg}</p>}
+        {stars.length > 0 && (
+          <div data-onbid-stars={stars.length} style={{ background: PALETTE.bg, borderRadius: 12, padding: '10px 10px 4px', marginBottom: 14 }}>
+            <button type="button" aria-expanded={starOpen} onClick={() => setStarOpen(!starOpen)} style={{ border: 'none', background: 'none', padding: '2px 4px 8px', fontSize: 14, fontWeight: 700, color: PALETTE.textPrimary, cursor: 'pointer', width: '100%', textAlign: 'left' }}>⭐ 관심 물건 {stars.length}개 <span style={{ fontWeight: 500, fontSize: 12, color: PALETTE.textSecondary }}>{starOpen ? '접기 ▴' : '펼치기 ▾'}</span></button>
+            {starOpen && <div style={{ background: 'transparent' }}>{starRows.map((r) => card(r.x, r))}</div>}
+            {starOpen && <p style={{ ...small, fontSize: 11, margin: '0 4px 6px' }}>마감 가까운 순이에요. 이 브라우저에만 저장돼서 다른 기기에서는 안 보여요.</p>}
+          </div>
+        )}
         <div style={row}>
           <select aria-label="시·도" data-onbid-sido="1" value={sido} onChange={(e) => pickSido(e.target.value)} style={sel}>{REGION_GROUPS.map((g) => <option key={g.sido} value={g.sido}>{g.sido}</option>)}</select>
           <select aria-label="시·군·구" data-onbid-region="1" value={f.code} onChange={(e) => set('code', e.target.value)} style={sel}>
@@ -80,34 +153,7 @@ export default function Onbid({ styles }) {
           <>
             <div data-onbid-count="1" style={{ fontSize: 13, margin: '4px 0 8px' }}><b>{list.length.toLocaleString('ko-KR')}건</b> <span style={{ color: PALETTE.textMuted, fontSize: 12 }}>· {time(d.at)} 기준{d.cut ? ' · 물건이 너무 많아 일부만 받았어요' : ''}</span></div>
             {list.length === 0 && <p style={small}>이 조건에 맞는 물건이 없어요. 조건을 넓혀 보세요.</p>}
-            {list.slice(0, n).map((x) => {
-              const on = open === x.id;
-              return (
-                <div key={x.id} data-onbid-item={x.id} style={{ border: `1px solid ${on ? PALETTE.accent : PALETTE.border}`, borderRadius: 12, padding: '12px 14px', marginBottom: 8 }}>
-                  <div role="button" tabIndex={0} onClick={() => { setOpen(on ? '' : x.id); }} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(on ? '' : x.id); }} style={{ cursor: 'pointer' }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{x.name || [x.sgg, x.dong, x.jibun].join(' ')}</div>
-                    <div style={small}>{[x.kind, x.bld && `건물 ${m2(x.bld)}`, x.land && `땅 ${m2(x.land)}`, x.prpt].filter(Boolean).join(' · ')}</div>
-                    <div style={{ display: 'flex', gap: '2px 10px', flexWrap: 'wrap', alignItems: 'baseline', marginTop: 4 }}>
-                      <b style={{ fontSize: 17, color: PALETTE.accentDark }}>{x.min == null ? '최저가 비공개' : won(x.min)}</b>
-                      {x.eval != null && <span style={{ fontSize: 12.5 }}>감정가 {won(x.eval)}{x.rate != null && <>의 <b>{x.rate}%</b></>}</span>}
-                    </div>
-                    <div style={small}>{x.direct ? '바로 계약 가능(수의계약)' : x.to ? `입찰 ${time(x.from)} ~ ${time(x.to)}` : '입찰 일정 미정'} · {x.fails ? `유찰 ${x.fails}번` : '유찰 없음'}{x.share && <b style={{ color: '#B23A2E' }}> · 지분만 팔아요</b>}</div>
-                    {x.rate != null && x.rate < 50 && <div data-onbid-low="1" style={{ ...small, color: '#B23A2E' }}>⚠️ 감정가의 절반도 안 돼요. 세입자 보증금을 떠안아야 하는 집일 수 있으니 꼭 확인하세요.</div>}
-                  </div>
-                  {on && (
-                    <div data-onbid-detail="1" style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 10, paddingTop: 10 }}>
-                      <OnbidComps x={x} />
-                      {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${won(l.min)}`).join(' → ')}</p>}
-                      <p style={{ ...small, margin: '0 0 8px' }}>{[x.org && `맡은 곳 ${x.org}`, x.due && `배분요구 마감 ${x.due}`].filter(Boolean).join(' · ')}</p>
-                      <div style={row}>
-                        {x.url && <a href={x.url} target="_blank" rel="noreferrer" style={{ ...chip(true), textDecoration: 'none' }}>온비드에서 보기 ↗</a>}
-                        {x.code && x.dong && x.jibun && <button type="button" data-onbid-lot="1" onClick={() => setLot({ code: x.code, pick: { dong: x.dong, jibun: x.jibun, n: x.id } })} style={chip(false)}>🏗️ 정비구역·건물 확인</button>}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {list.slice(0, n).map((x) => card(x))}
             {list.length > n && <button type="button" onClick={() => setN(n + 20)} style={{ ...chip(false), width: '100%', borderRadius: 8, padding: 10 }}>{(list.length - n).toLocaleString('ko-KR')}건 더 · 20개 더 보기</button>}
           </>
         )}
