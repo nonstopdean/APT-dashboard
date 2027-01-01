@@ -59,6 +59,7 @@ const MORE_TABS = [
   { key: 'analytics', label: '순위·통계' },
   // v307: 시장분석 한 탭에 몰려 있던 기능을 시장지표·일일 신고·실거래 리포트로 나눴다(단지·지역 비교는 비교분석 탭으로).
   { key: 'pick', label: '🎯 매수 추천' }, // v360(유료 AI 비서 v358은 메뉴에서 숨김)
+  { key: 'onbid', label: '🔨 공매 물건' }, // v370
   { key: 'market', label: '시장지표' },
   { key: 'brief', label: '지역 리포트' }, // v316
   { key: 'candidates', label: '후보 비교' }, // v318
@@ -68,7 +69,7 @@ const MORE_TABS = [
   { key: 'report', label: '실거래 리포트' },
   { key: 'favorites', label: '즐겨찾기' },
 ];
-const MARKET_MODES = ['pick', 'market', 'brief', 'candidates', 'policy', 'weekly', 'daily', 'report'];
+const MARKET_MODES = ['pick', 'onbid', 'market', 'brief', 'candidates', 'policy', 'weekly', 'daily', 'report'];
 const SIDO_FULL_TO_SHORT = {
   서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 광주광역시: '광주',
   대전광역시: '대전', 울산광역시: '울산', 세종특별자치시: '세종', 경기도: '경기', 강원특별자치도: '강원',
@@ -4145,6 +4146,7 @@ export default function HomeClient() {
             { key: 'normal', label: '대시보드' },
             { key: 'compare', label: '비교분석' },
             { key: 'pick', label: '매수추천' },
+            { key: 'onbid', label: '공매' },
             { key: 'subscriptions', label: '분양정보' },
             { key: 'analytics', label: '순위·통계' },
             { key: 'market', label: '시장지표' },
