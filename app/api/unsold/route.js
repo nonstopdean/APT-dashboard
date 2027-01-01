@@ -15,12 +15,11 @@ async function ask(path, params) {
 const uniq = (rows, k) => [...new Set(rows.map((r) => r[k]).filter(Boolean))];
 export async function GET() {
   if (!(process.env.KOSIS_API_KEY || '').trim()) return Response.json({ ok: false, code: 'CONFIG' }, { status: 500 });
-  const tbl = (id, n, cnt) => ask('Param/statisticsParameterData.do', { method: 'getList', itmId: 'ALL', ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`objL${i + 1}`, 'ALL'])), prdSe: 'M', newEstPrdCnt: String(cnt), orgId: '116', tblId: id });
-  const [a, ...b] = await Promise.all([tbl('DT_MLTM_2082', 2, 37), tbl('DT_MLTM_5328', 4, 1), tbl('DT_MLTM_5328', 5, 1), tbl('DT_MLTM_5328', 4, 37)]);
-  const pairs = {}; (a.rows || []).forEach((r) => { const k = `${r.C1_NM}|${r.C2_NM}`; (pairs[k] = pairs[k] || {})[r.PRD_DE] = r.DT; });
-  const prds = a.rows ? uniq(a.rows, 'PRD_DE').sort() : [];
-  return Response.json({
-    a: a.code || a.rows.length, prds, pairs: Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, prds.map((p) => v[p] ?? '')])),
-    b: b.map((x) => x.code || { n: x.rows.length, prd: uniq(x.rows, 'PRD_DE'), dims: [1, 2, 3, 4, 5].map((k) => [uniq(x.rows, `C${k}_OBJ_NM`), uniq(x.rows, `C${k}_NM`)]), itm: uniq(x.rows, 'ITM_NM'), sample: x.rows.slice(0, 400).map((r) => [r.C1_NM, r.C2_NM, r.C3_NM, r.C4_NM, r.PRD_DE, r.DT]) }),
-  }, { headers: { 'Cache-Control': 'public, s-maxage=600' } });
+  const meta = (id) => ask('statisticsData.do', { method: 'getMeta', type: 'ITM', orgId: '116', tblId: id });
+  const at = (ym) => ask('Param/statisticsParameterData.do', { method: 'getList', itmId: 'ALL', objL1: 'ALL', objL2: 'ALL', prdSe: 'M', startPrdDe: ym, endPrdDe: ym, orgId: '116', tblId: 'DT_MLTM_2082' });
+  const yms = ['202310', '202510', '202606', '202607', '202610'];
+  const [m1, m2, ...a] = await Promise.all([meta('DT_MLTM_2082'), meta('DT_MLTM_5328'), ...yms.map(at)]);
+  const pairs = {}; a.forEach((x, i) => (x.rows || []).forEach((r) => { const k = `${r.C1_NM}|${r.C2_NM}`; (pairs[k] = pairs[k] || ['', '', '', '', ''])[i] = r.DT; }));
+  const mm = (x) => x.code || x.rows.map((r) => [r.OBJ_ID, r.OBJ_NM, r.ITM_ID, r.ITM_NM, r.UP_ITM_ID].join('|'));
+  return Response.json({ codes: a.map((x) => x.code || x.rows.length), pairs, m1: mm(m1), m2: mm(m2), m2keys: m2.rows && Object.keys(m2.rows[0]) }, { headers: { 'Cache-Control': 'public, s-maxage=600' } });
 }
