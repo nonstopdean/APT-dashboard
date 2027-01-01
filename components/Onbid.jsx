@@ -22,7 +22,8 @@ const m2 = (v) => (v ? `${Math.round(v * 10) / 10}㎡` : '');
 export default function Onbid({ styles }) {
   const [sido, setSido] = useState('');
   const [all, setAll] = useState({});
-  const [f, setF] = useState({ use: '10200', code: '', max: 0, noShare: true, onlyFailed: false, sort: 'end' });
+  const [f, setF] = useState({ use: '10200', code: '', max: 0, noShare: true, onlyFailed: false, direct: false, sort: 'end' });
+  const key = `${sido}|${f.use}`;
   const [n, setN] = useState(20);
   const [open, setOpen] = useState('');
   const [lot, setLot] = useState(null);
@@ -32,14 +33,15 @@ export default function Onbid({ styles }) {
     setSido(REGION_GROUPS.some((g) => g.sido === v) ? v : '경기도');
   }, []);
   useEffect(() => {
-    if (!sido || asked.current[sido]) return;
-    asked.current[sido] = true;
-    fetch(`/api/onbid?sido=${encodeURIComponent(sido)}`).then((r) => r.json()).catch(() => null)
-      .then((d) => { if (!d?.ok) asked.current[sido] = false; setAll((p) => ({ ...p, [sido]: d || { code: 'FETCH' } })); });
-  }, [sido]);
+    if (!sido || asked.current[key]) return;
+    asked.current[key] = true;
+    setAll((p) => ({ ...p, [key]: undefined }));
+    fetch(`/api/onbid?sido=${encodeURIComponent(sido)}&use=${f.use}`).then((r) => r.json()).catch(() => null)
+      .then((d) => { if (!d?.ok) asked.current[key] = false; setAll((p) => ({ ...p, [key]: d || { code: 'FETCH' } })); });
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setN(20); setOpen(''); setLot(null); };
-  const pickSido = (v) => { setSido(v); set('code', ''); setAll((p) => (p[v]?.ok ? p : { ...p, [v]: undefined })); try { localStorage.setItem(LAST, v); } catch { /* 저장 막힘 */ } };
-  const d = all[sido];
+  const pickSido = (v) => { setSido(v); set('code', ''); try { localStorage.setItem(LAST, v); } catch { /* 저장 막힘 */ } };
+  const d = all[key];
   const regions = REGION_GROUPS.find((g) => g.sido === sido)?.items || [];
   const list = useMemo(() => pickOnbid(d?.items, { ...f, codes: codesOf(regions, f.code) }), [d, f, regions]);
   const count = useMemo(() => { const by = {}; pickOnbid(d?.items, f).forEach((x) => { by[x.code] = (by[x.code] || 0) + 1; }); return Object.fromEntries(regions.map((r) => [r.code, codesOf(regions, r.code).reduce((s, k) => s + (by[k] || 0), 0)])); }, [d, f, regions]);
@@ -64,6 +66,8 @@ export default function Onbid({ styles }) {
           </select>
         </div>
         <div style={row}>{USES.map(([k, l]) => <button key={k} type="button" data-onbid-use={k} onClick={() => set('use', k)} style={chip(f.use === k)}>{l}</button>)}</div>
+        <div style={row}>{[[false, '입찰로 사기'], [true, '바로 계약(수의계약)']].map(([k, l]) => <button key={l} type="button" data-onbid-direct={k ? 1 : 0} onClick={() => set('direct', k)} style={chip(f.direct === k)}>{l}</button>)}</div>
+        {f.direct && <p style={{ ...small, margin: '0 0 8px' }}>입찰에서 여러 번 안 팔려서, 먼저 신청한 사람이 정해진 값에 살 수 있는 물건이에요. 안 팔린 까닭이 있는지 꼭 살펴보세요.</p>}
         <div style={row}>
           <button type="button" data-onbid-share="1" onClick={() => set('noShare', !f.noShare)} style={chip(f.noShare)}>{f.noShare ? '✓ ' : ''}지분만 파는 물건 빼기</button>
           <button type="button" data-onbid-failed="1" onClick={() => set('onlyFailed', !f.onlyFailed)} style={chip(f.onlyFailed)}>{f.onlyFailed ? '✓ ' : ''}한 번 이상 유찰</button>
@@ -86,6 +90,7 @@ export default function Onbid({ styles }) {
                       {x.eval != null && <span style={{ fontSize: 12.5 }}>감정가 {fmtEok(x.eval)}{x.rate != null && <>의 <b>{x.rate}%</b></>}</span>}
                     </div>
                     <div style={small}>{x.direct ? '바로 계약 가능(수의계약)' : x.to ? `입찰 ${time(x.from)} ~ ${time(x.to)}` : '입찰 일정 미정'} · {x.fails ? `유찰 ${x.fails}번` : '유찰 없음'}{x.share && <b style={{ color: '#B23A2E' }}> · 지분만 팔아요</b>}</div>
+                    {x.rate != null && x.rate < 50 && <div data-onbid-low="1" style={{ ...small, color: '#B23A2E' }}>⚠️ 감정가의 절반도 안 돼요. 세입자 보증금을 떠안아야 하는 집일 수 있으니 꼭 확인하세요.</div>}
                   </div>
                   {on && (
                     <div data-onbid-detail="1" style={{ borderTop: `1px solid ${PALETTE.border}`, marginTop: 10, paddingTop: 10 }}>

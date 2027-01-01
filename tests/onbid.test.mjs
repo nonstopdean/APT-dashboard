@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jibunOfPnu, regionOfOnbid, onbidUrl, codesOf, groupOnbid, readOnbid, collectOnbid, pickOnbid } from '../lib/onbid.js';
+import { lotOfName, jibunOfPnu, regionOfOnbid, onbidUrl, codesOf, groupOnbid, readOnbid, collectOnbid, pickOnbid } from '../lib/onbid.js';
 import { REGION_GROUPS as G } from '../lib/regions.js';
 
 const row = (o) => ({
@@ -43,6 +43,20 @@ test('회차를 한 물건으로 묶는다', () => {
   assert.equal(out[2].direct, true);
   assert.equal(onbidUrl(row({ pbctNo: '' })), '');
 });
+test('실제 이름에서 지번과 지분 읽기', () => {
+  const j = (n, e) => { const x = lotOfName(n, e); return [x.ri, x.jibun].join('|'); };
+  assert.equal(j('경기도 의정부시 가능동 356-6 스마트시티 제3층 제301호', '가능동'), '|356-6');
+  assert.equal(j('경기도 광명시 소하동 930 1402호 아파트', '소하동'), '|930');
+  assert.equal(j('경기도 화성시 남양읍 활초리 353-38번지 301호 다세대주택', '남양읍'), '활초리|353-38');
+  assert.equal(j('경기도 용인시 기흥구 고매동 377-13(두진노블하우스) 902호 아파트', '고매동'), '|377-13');
+  assert.equal(j('경기도 양주시 백석읍 오산리 산 27-6 외1필지 다세대주택', '백석읍'), '오산리|산 27-6');
+  assert.equal(j('서울특별시 중랑구 중화동 301-77외1 제3층', '중화동'), '|301-77');
+  assert.equal(j('경기도 성남시 중원구 갈현동 101동 202호', '갈현동'), '|');
+  assert.equal(j('아파트 한 채', '갈현동'), '|');
+  const s = (onbidCltrNm) => groupOnbid([row({ onbidCltrNm })], G, NOW)[0].share;
+  assert.equal(s('갈현동 259-2 외 3필지 및 리치하우스(지분 1/2)'), true);
+  assert.equal(s('동백동 73-260 토지 및 건물(도로지분 포함) 단독주택'), false);
+});
 test('거르기와 정렬', () => {
   const L = [{ id: '1', use: '10200', code: '41131', min: 30000, rate: 50, to: '202701100000', share: false, fails: 1 }, { id: '2', use: '10200', code: '41133', min: 10000, rate: 90, to: '202701050000', share: true, fails: 0 }, { id: '3', use: '10200', code: '41133', min: null, rate: null, to: '', share: false, fails: 0 }, { id: '4', use: '10100', code: '41131', min: 1, rate: 1, to: '1', share: false, fails: 0 }];
   const ids = (o) => pickOnbid(L, o).map((x) => x.id).join('');
@@ -56,6 +70,9 @@ test('응답 읽기: 오류는 코드만', async () => {
   assert.equal(readOnbid(200, '{"header":{"resultCode":"99"},"body":{}}').error, 'RC_99');
   assert.deepEqual(readOnbid(200, '{"header":{"resultCode":"03"}}'), { items: [], total: 0 });
   assert.equal(readOnbid(200, '{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":{"a":1}},"totalCount":1}}}').items.length, 1);
+  assert.deepEqual(readOnbid(200, '{"result":{"resultCode":"03","resultMsg":"NODATA_ERROR"}}'), { items: [], total: 0 });
+  let tries = 0; const late = async () => { tries += 1; return tries <= 2 ? { status: 504, text: '' } : { status: 200, text: '{"header":{"resultCode":"03"}}' }; };
+  assert.deepEqual([(await collectOnbid(late, ['가'], { wait: 1 })).items.length, tries], [0, 4]);
   const asked = [];
   const get = async (p) => { asked.push([p.lctnSdnm, p.pvctTrgtYn, p.pageNo].join()); const n = p.lctnSdnm === '새이름' ? 0 : p.pvctTrgtYn === 'N' ? 5 : 1; const items = Array.from({ length: n }, (_, i) => ({ i })).slice((p.pageNo - 1) * 2, p.pageNo * 2); return { status: 200, text: JSON.stringify({ header: { resultCode: '00' }, body: { items: { item: items }, totalCount: n } }) }; };
   const r = await collectOnbid(get, ['새이름', '옛이름'], { size: 2 });
