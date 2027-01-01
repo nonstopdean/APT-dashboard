@@ -13,6 +13,7 @@ import { nearestOf } from '../lib/place-info';
 import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { newHome, cleanHomes, HOMES_KEY, MAX_HOMES } from '../lib/my-homes';
 import VillaPicks from './VillaPicks';
+import { countHere, OPEN_KEY } from '../lib/onbid';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { TAX_AS_OF } from '../lib/acq-tax';
 import {
@@ -73,7 +74,8 @@ function Row({ label, children }) {
 }
 const Pills = ({ name, items, value, onPick }) => items.map(([k, l]) => <button key={k} type="button" data-pick={`${name}-${k}`} aria-pressed={value === k} style={pill(value === k)} onClick={() => onPick(k)}>{l}</button>);
 
-export default function BuyPick({ styles }) {
+export default function BuyPick({ styles, onOpenOnbid = null }) {
+  const [onbid, setOnbid] = useState({}); // v381: 지역코드 → { bid, direct } 공매로 나온 집 수
   const [f, setF] = useState(BASE);
   const [mort, setMort] = useState(null); // 한국은행 주담대 금리
   const [find, setFind] = useState('');
@@ -140,8 +142,19 @@ export default function BuyPick({ styles }) {
     setStep('');
     setRes({ now, rows: rankPicks(done), matched, permitSkipped, failed, q, week: weekly?.weekDesc, ym: prices?.ym, weight: PREFS[q.pref][1] });
     setTimeout(() => resultRef.current?.scrollIntoView({ block: 'start' }), 60);
+    // v381: 추천에는 섞지 않고, 그 지역에 공매 물건이 있는지만 알린다. 온비드가 몰아 물으면 끊어서 시·도 하나씩. 못 받으면 아무 말도 안 한다.
+    const shown = done.filter((r) => r.top.length); setOnbid({});
+    for (const sd of new Set(shown.map((r) => r.sido))) { // eslint-disable-line no-restricted-syntax
+      const o = await getJson(`/api/onbid?sido=${encodeURIComponent(sd)}&use=10200`, c.signal); // eslint-disable-line no-await-in-loop
+      if (c.signal.aborted) return;
+      if (o?.ok) { const items = REGION_GROUPS.find((g) => g.sido === sd)?.items || []; setOnbid((p) => ({ ...p, ...Object.fromEntries(shown.filter((r) => r.sido === sd).map((r) => [r.code, countHere(o.items, items, r.code)])) })); }
+    }
   };
 
+  const openOnbid = (r) => {
+    try { window.sessionStorage.setItem(OPEN_KEY, JSON.stringify({ sido: r.sido, code: r.code, direct: !onbid[r.code].bid })); } catch (e) { /* 저장 못 하면 공매 화면만 연다 */ }
+    onOpenOnbid();
+  };
   const put = (x) => {
     let t = '담지 못했어요';
     try {
@@ -251,6 +264,11 @@ export default function BuyPick({ styles }) {
                     </div>
                   ))}
                 </div>
+                {onOpenOnbid && onbid[r.code] && onbid[r.code].bid + onbid[r.code].direct > 0 && (
+                  <button type="button" data-pick-onbid={r.code} onClick={() => openOnbid(r)} style={{ border: 'none', background: 'none', padding: '10px 0 0', fontSize: 13, fontWeight: 600, color: PALETTE.textSecondary, cursor: 'pointer', textAlign: 'left' }}>
+                    🔨 이 지역에 공매로 나온 집도 있어요: {[onbid[r.code].bid && `입찰 ${onbid[r.code].bid}건`, onbid[r.code].direct && `바로 계약 ${onbid[r.code].direct}건`].filter(Boolean).join(' · ')} <b style={{ color: PALETTE.accentDark }}>따로 보기 ›</b>
+                  </button>
+                )}
               </section>
             );
           })}

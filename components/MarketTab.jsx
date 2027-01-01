@@ -92,7 +92,7 @@ export default function MarketTab({
           <DailyReport setSelectedApt={setSelectedApt} styles={styles} />
         </div>
       )}
-      {section === 'pick' && <BuyPick styles={styles} />}
+      {section === 'pick' && <BuyPick styles={styles} onOpenOnbid={setViewMode ? () => { setViewMode('onbid'); window.scrollTo(0, 0); } : null} />}
       {section === 'onbid' && <Onbid styles={styles} />}
       {section === 'policy' && (
         <div style={{ marginBottom: 12 }}>

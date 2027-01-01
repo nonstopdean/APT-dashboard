@@ -80,3 +80,11 @@ test('응답 읽기: 오류는 코드만', async () => {
   assert.deepEqual([r.items.length, r.cut, asked.length], [6, false, 6]);
   assert.deepEqual((await collectOnbid(get, ['옛이름'], { size: 2, maxPages: 2 })).cut, true);
 });
+
+test('지역에 나온 집 수: 지분·다른 용도·다른 지역은 빼고, 시를 고르면 구까지', async () => {
+  const { countHere } = await import('../lib/onbid.js');
+  const R = [{ code: '41130', name: '성남시' }, { code: '41131', name: '성남시 수정구' }, { code: '41135', name: '성남시 분당구' }];
+  const x = (id, code, o) => ({ id, code, use: '10200', direct: false, share: false, min: 1, ...o });
+  const L = [x('1', '41131'), x('2', '41131', { direct: true }), x('3', '41131', { share: true }), x('4', '41135'), x('5', '41131', { use: '10300' }), x('6', null)];
+  assert.deepEqual(countHere(L, R, '41131'), { bid: 1, direct: 1 }); assert.deepEqual(countHere(L, R, '41130'), { bid: 2, direct: 1 }); assert.deepEqual(countHere(L, R, '99999'), { bid: 0, direct: 0 });
+});

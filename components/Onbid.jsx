@@ -6,7 +6,7 @@ import { REGION_GROUPS, regionLabel } from '../lib/regions';
 import { withNewName } from '../lib/region-rename';
 import { sidoShort } from '../lib/region-search';
 import { fmtEok, fmtMan } from '../lib/region-brief';
-import { USES, pickOnbid, codesOf } from '../lib/onbid';
+import { USES, pickOnbid, codesOf, OPEN_KEY } from '../lib/onbid';
 import { STAR_KEY, MAX_STARS, cleanStars, toggleStar, starStatus, sortStars } from '../lib/onbid-stars';
 import OnbidComps from './OnbidComps';
 import BuildingCheck from './BuildingCheck';
@@ -50,6 +50,8 @@ export default function Onbid({ styles }) {
   };
   useEffect(() => {
     let v = ''; try { v = localStorage.getItem(LAST) || ''; } catch { /* 저장 막힘 */ }
+    let go = null; try { go = JSON.parse(sessionStorage.getItem(OPEN_KEY) || 'null'); sessionStorage.removeItem(OPEN_KEY); } catch { /* 없음 */ } // v381: 매수 추천에서 고른 지역
+    if (go && REGION_GROUPS.find((g) => g.sido === go.sido)?.items.some((i) => i.code === go.code)) { v = go.sido; setF((p) => ({ ...p, code: go.code, direct: Boolean(go.direct) })); }
     setSido(SIDOS.includes(v) ? v : '경기도');
     const mine = readStars(); setStars(mine);
     let off = false; // 관심 물건의 지금 값: 온비드가 몰아 물으면 끊어서 하나씩 차례로
