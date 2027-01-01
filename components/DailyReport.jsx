@@ -5,7 +5,7 @@ import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
 import {
-  PALETTE, fmtPct, fmtWon, fmtManwon, labelFor,
+  PALETTE, fmtPct, fmtWon, fmtManwon, labelFor, labelWithNew,
 } from '../lib/ui-helpers';
 import { supplyPyeong } from '../lib/pyeong';
 import { dailyInsights, rentScope } from '../lib/daily-insights';
@@ -247,7 +247,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
               ))}
               {regionF && (
                 <button type="button" onClick={() => { setRegionF(''); setHighLimit(15); }} style={pill(true)} data-daily-region-chip="1">
-                  {labelFor(regionF)} ✕
+                  {labelWithNew(regionF)} ✕
                 </button>
               )}
               <span style={{ fontSize: 11.5, color: PALETTE.textMuted, marginLeft: 'auto' }}>
@@ -290,7 +290,7 @@ export default function DailyReport({ setSelectedApt, styles }) {
                   {fRegions.slice(0, sidoF ? 60 : 25).map((g) => (
                     <tr key={g.code} data-daily-region={g.code} style={{ cursor: 'pointer', background: regionF === g.code ? PALETTE.accentSoft : undefined }}
                       onClick={() => { setRegionF(regionF === g.code ? '' : g.code); setHighLimit(15); }}>
-                      <td style={{ ...styles.td, fontWeight: 700, color: regionF === g.code ? PALETTE.accentDark : undefined }}>{labelFor(g.code)}</td>
+                      <td style={{ ...styles.td, fontWeight: 700, color: regionF === g.code ? PALETTE.accentDark : undefined }}>{labelWithNew(g.code)}</td>
                       <td style={styles.td}>{g.n}건</td>
                       <td style={{ ...styles.td, color: g.h ? PALETTE.up : PALETTE.textMuted }}>{g.h}건</td>
                     </tr>

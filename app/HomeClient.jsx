@@ -637,7 +637,7 @@ export default function HomeClient() {
         }
 
         // 국토부 기본정보로 못 찾았으면, 한국부동산원 단지 식별정보를 주소로 보조 검색해본다.
-        const addrQuery = `${labelFor(selectedApt.regionCode)} ${selectedApt.dong}`;
+        const addrQuery = `${regionLabel(selectedApt.regionCode)} ${selectedApt.dong}`;
         const idRes = await fetch(`/api/apt-identity?q=${encodeURIComponent(addrQuery)}`);
         const idJson = await idRes.json();
         const rows = idJson?.rows || [];
@@ -2806,7 +2806,7 @@ export default function HomeClient() {
       seen.add(key);
       aptOpts.push({
         value: `apt:${key}`, kind: 'apt', apt: t.apt, dong: t.dong, regionCode: t.regionCode,
-        label: `${t.apt} (${regionLabel(t.regionCode)} ${t.dong})`,
+        label: `${t.apt} (${labelFor(t.regionCode)} ${t.dong})`,
       });
     });
     return [...regionOpts, ...aptOpts];
@@ -4049,7 +4049,7 @@ export default function HomeClient() {
                 >
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 12.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.apt}</div>
-                    <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>{regionLabel(c.regionCode)} {c.dong}</div>
+                    <div style={{ fontSize: 10.5, color: PALETTE.textMuted }}>{labelFor(c.regionCode)} {c.dong}</div>
                   </div>
                   <span style={{ fontSize: 10.5, color: PALETTE.textMuted, flexShrink: 0 }}>단지 상세</span>
                 </div>

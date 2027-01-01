@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  PALETTE, fmtPct, fmtWon, fmtManwon, labelFor,
+  PALETTE, fmtPct, fmtWon, fmtManwon, labelFor, labelWithNew,
 } from '../lib/ui-helpers';
 import { supplyPyeong } from '../lib/pyeong';
 import { priceValueOf, unitValueOf } from '../lib/market-compare';
@@ -149,7 +149,7 @@ export default function TradeReport({ tx, isRent, setSelectedApt, styles }) {
               <tbody>
                 {changes.map((c) => (
                   <tr key={c.code}>
-                    <td style={{ ...styles.td, fontWeight: 700 }}>{labelFor(c.code)}</td>
+                    <td style={{ ...styles.td, fontWeight: 700 }}>{labelWithNew(c.code)}</td>
                     <td style={styles.td}>{fmtManwon(Math.round(c.recentAvg))}<div style={{ fontSize: 10, color: PALETTE.textMuted }}>{c.nRecent}건</div></td>
                     <td style={styles.td}>{fmtManwon(Math.round(c.prevAvg))}<div style={{ fontSize: 10, color: PALETTE.textMuted }}>{c.nPrev}건</div></td>
                     <td style={{ ...styles.td, fontWeight: 800, color: c.pct > 0 ? PALETTE.up : c.pct < 0 ? PALETTE.down : PALETTE.textPrimary }}>{fmtPct(c.pct)}</td>

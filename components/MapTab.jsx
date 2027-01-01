@@ -9,7 +9,7 @@ import { useRedevMap, RedevCard, RedevStatus } from './RedevLayer';
 import MapFloatPanel, { useContainerBox, useDragPos, clampPos } from './MapFloatPanel';
 import { ymdShort } from '../lib/peak-drop';
 import { classifyListOnly } from '../lib/complex-match';
-import { regionLabel } from '../lib/regions';
+import { uniqueRegionLabel } from '../lib/regions';
 import { PALETTE, fmtWon, fmtArea, fmtPct, monthLabel, APP_BUILD } from '../lib/ui-helpers';
 import { pinnedKeyOf } from '../lib/compare-grid';
 import { changeCap, changeColor, formatChange, lastCompleteYm } from '../lib/market-change';
@@ -1390,7 +1390,7 @@ export default function MapTab({
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: 12.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i + 1}. {g.apt}</div>
-                            <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>{regionLabel(g.regionCode)} {g.dong}{g.buildYear ? ` · ${g.buildYear}년` : ''} · 매매 {g.nSale}·전세 {g.nJeonse}건{ghh ? ` · ${ghh.toLocaleString()}세대` : ''}</div>
+                            <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>{uniqueRegionLabel(g.regionCode)} {g.dong}{g.buildYear ? ` · ${g.buildYear}년` : ''} · 매매 {g.nSale}·전세 {g.nJeonse}건{ghh ? ` · ${ghh.toLocaleString()}세대` : ''}</div>
                             {g.stationName && (
                               <div style={{ fontSize: 10.5, color: PALETTE.textSecondary, marginTop: 2 }} title="가장 가까운 지하철역까지 직선거리예요(걷는 길은 더 길 수 있어요).">
                                 🚇 {g.stationName.endsWith('역') ? g.stationName : `${g.stationName}역`} {g.stationM.toLocaleString()}m{g.stationExact ? '' : ' (동 중심 기준)'}
@@ -1537,7 +1537,7 @@ export default function MapTab({
                               style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, color: '#fff', background: PALETTE.accent, borderRadius: 4, padding: '1px 4px' }}>NEW {coord.fresh}</span>
                           )}
                         </div>
-                        <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>{regionLabel(c.regionCode)} {c.dong}{built > 0 ? ` · ${built}년` : ''}{c.count != null ? ` · ${c.count}건` : ''}{hh ? ` · ${hh.toLocaleString()}세대` : ''}</div>
+                        <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>{uniqueRegionLabel(c.regionCode)} {c.dong}{built > 0 ? ` · ${built}년` : ''}{c.count != null ? ` · ${c.count}건` : ''}{hh ? ` · ${hh.toLocaleString()}세대` : ''}</div>
                         {st && (
                           <div style={{ fontSize: 10.5, color: PALETTE.textSecondary, marginTop: 2 }} title="가장 가까운 지하철역까지 직선거리예요(걷는 길은 더 길 수 있어요).">
                             🚇 {st.name.endsWith('역') ? st.name : `${st.name}역`} {st.m.toLocaleString()}m{st.exact ? '' : ' (동 중심 기준)'}

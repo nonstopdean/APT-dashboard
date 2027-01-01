@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import {
-  PALETTE, LINE_COLORS, fmtPct, fmtWon, fmtManwon, labelFor,
+  PALETTE, LINE_COLORS, fmtPct, fmtWon, fmtManwon, labelFor, labelWithNew,
 } from '../lib/ui-helpers';
 import {
   regionCompareRows, searchRows, complexLabels, complexCompareStats,
@@ -393,7 +393,7 @@ function RegionCompare({ tx, rows, isRent, selected, styles }) {
             <tbody>
               {table.map((r) => (
                 <tr key={r.code}>
-                  <td style={{ ...styles.td, fontWeight: 700 }}>{labelFor(r.code)}</td>
+                  <td style={{ ...styles.td, fontWeight: 700 }}>{labelWithNew(r.code)}</td>
                   <td style={styles.td}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ minWidth: 64 }}>{r.avgUnit ? fmtManwon(Math.round(r.avgUnit)) : '-'}</span>

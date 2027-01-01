@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE, fmtWon, fmtArea, fmtPct } from '../lib/ui-helpers';
-import { regionLabel } from '../lib/regions';
+import { uniqueRegionLabel } from '../lib/regions';
 import { buildTradeFeed } from '../lib/trade-feed';
 
 // 지도 패널의 "최근 거래" 탭(호갱노노·아실의 거래 현황). 선택한 지역의 최근 30일 아파트 매매를 최신순으로 보여주고,
@@ -111,7 +111,7 @@ export default function RecentTradesFeed({ codes, isTrade, onPick }) {
                 {r.apt}
               </div>
               <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 3 }}>
-                {`${r.dateKey.slice(4, 6)}.${r.dateKey.slice(6, 8)}`} · {regionLabel(r.regionCode)} {r.dong}{r.floor ? ` · ${r.floor}층` : ''}
+                {`${r.dateKey.slice(4, 6)}.${r.dateKey.slice(6, 8)}`} · {uniqueRegionLabel(r.regionCode)} {r.dong}{r.floor ? ` · ${r.floor}층` : ''}
               </div>
             </div>
             <div style={{ flexShrink: 0, textAlign: 'right' }}>

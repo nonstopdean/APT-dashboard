@@ -1,5 +1,6 @@
 'use client';
 
+import { withNewName } from '../lib/region-rename';
 import React, { useEffect, useMemo, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
@@ -151,7 +152,7 @@ export default function RegionBrief({ styles }) {
         <>
           <div style={styles.card} className="ui-card" data-brief-summary="1">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
-              <h2 style={{ ...styles.sectionTitle, marginBottom: 0 }}>📋 {d.region.label} 지역 리포트</h2>
+              <h2 style={{ ...styles.sectionTitle, marginBottom: 0 }}>📋 {withNewName(d.region.code, d.region.label)} 지역 리포트</h2>
               <span style={{ fontSize: 11.5, color: PALETTE.textMuted }}>{new Date(d.generatedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준</span>
             </div>
             {reg && (

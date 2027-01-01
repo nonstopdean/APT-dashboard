@@ -4,7 +4,7 @@ import PeriodBar from './PeriodBar';
 import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
 import { withNewName } from '../lib/region-rename';
 import {
-  PALETTE, fmtPct, fmtManwon, fmtWon, labelFor,
+  PALETTE, fmtPct, fmtManwon, fmtWon, labelFor, labelWithNew,
 } from '../lib/ui-helpers';
 
 // 순위·통계 탭. app/page.jsx 안에 있던 viewMode === 'analytics' 블록을 그대로 옮긴 것.
@@ -50,7 +50,7 @@ export default function AnalyticsTab({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
           {selected.map((code) => (
             <span key={code} style={styles.chip}>
-              {labelFor(code)}
+              {labelWithNew(code)}
               <X size={11} style={{ cursor: 'pointer' }} onClick={() => removeRegion(code)} />
             </span>
           ))}
@@ -114,7 +114,7 @@ export default function AnalyticsTab({
                       else if (onRegionClick && r.code) onRegionClick(r.code);
                     }}
                   >
-                    {r.name}
+                    {analyticsScope === 'complex' || !r.code ? r.name : withNewName(r.code, r.name)}
                     {r.sub && <div style={{ fontSize: 10, color: PALETTE.textMuted }}>{r.sub}</div>}
                   </td>
                   <td style={styles.td}>{r.latest != null ? fmtWon(r.latest) : '-'}</td>

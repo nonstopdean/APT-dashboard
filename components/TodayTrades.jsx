@@ -1,5 +1,6 @@
 'use client';
 
+import { withNewName } from '../lib/region-rename';
 import { useEffect, useMemo, useState } from 'react';
 import { BLUE, PALETTE } from '../lib/ui-helpers';
 import { supplyPyeong } from '../lib/pyeong';
@@ -156,7 +157,7 @@ export default function TodayTrades() {
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 12, paddingBottom: 4 }}>
               <button type="button" style={chip(gu === 'all')} onClick={() => setGu('all')}>전체 {data.total}</button>
               {(data.byGu || []).filter((g) => (data.byGu.length > 1 ? g.n > 0 : true)).map((g) => (
-                <button key={g.code} type="button" data-today-gu={g.code} style={chip(gu === g.code)} onClick={() => setGu(g.code)}>{g.name} {g.n}{g.high ? ` · 🔺${g.high}` : ''}</button>
+                <button key={g.code} type="button" data-today-gu={g.code} style={chip(gu === g.code)} onClick={() => setGu(g.code)}>{withNewName(g.code, g.name)} {g.n}{g.high ? ` · 🔺${g.high}` : ''}</button>
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
