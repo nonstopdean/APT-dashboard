@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { PALETTE, fmtWon, labelFor, labelWithNew } from '../lib/ui-helpers';
-import { median } from '../lib/daily-insights';
+import { median, highStats } from '../lib/daily-insights';
 
 // v377: 일일 신고에서 수도권 밖 지역을 골랐을 때. 자료 /api/daily-local. scope = { code, label }, Row = DailyReport의 거래 한 줄
 const md = (d) => (d ? `${Number(String(d).slice(4, 6))}월 ${Number(String(d).slice(6, 8))}일` : '');
@@ -27,6 +28,8 @@ export default function DailyLocal({ scope, onPickRegion, setSelectedApt, styles
   const p = { fontSize: 13, color: PALETTE.textPrimary, margin: 0, lineHeight: 1.75 };
   const mute = { fontSize: 11.5, color: PALETTE.textMuted, margin: '8px 0 0', lineHeight: 1.6 };
   const one = d?.scope?.n === 1;
+  const hs = h?.highs?.length ? highStats(h.highs, Number(d.date.slice(0, 4))) : null;
+  const series = (d?.series || []).map((x) => ({ day: `${Number(x.d.slice(4, 6))}/${Number(x.d.slice(6, 8))}${x.miss ? '*' : ''}`, 신고: x.n }));
   const highs = new Map((h?.highs || []).map((t) => [sig(t), t]));
   const table = (rows, name, rank) => (
     <div style={{ overflowX: 'auto' }}>
@@ -58,6 +61,23 @@ export default function DailyLocal({ scope, onPickRegion, setSelectedApt, styles
           </>
         )}
       </div>
+      {series.length >= 2 && (
+        <div style={styles.card} className="ui-card" data-daily-local-trend={series.length}>
+          <h2 style={styles.sectionTitle}>📈 날짜별 신고 건수</h2>
+          <div style={{ width: '100%', height: 200 }}>
+            <ResponsiveContainer>
+              <BarChart data={series} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
+                <CartesianGrid stroke={PALETTE.border} vertical={false} />
+                <XAxis dataKey="day" stroke={PALETTE.textMuted} fontSize={11} tickLine={false} />
+                <YAxis stroke={PALETTE.textMuted} fontSize={11} tickLine={false} width={40} allowDecimals={false} />
+                <Tooltip contentStyle={{ background: PALETTE.panelAlt, border: `1px solid ${PALETTE.border}`, fontSize: 12 }} formatter={(v) => [`${Number(v).toLocaleString()}건`, '신고']} />
+                <Bar dataKey="신고" fill="#2563EB" radius={[3, 3, 0, 0]} maxBarSize={40} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <p style={mute}>새로 공개된 매매 신고예요. 주말·공휴일 다음 날은 적게 나와요.{d.series.some((x) => x.miss) && ' * 표시한 날은 일부 지역 자료가 빠졌어요.'}</p>
+        </div>
+      )}
       {d?.ok && d.total > 0 && (
         <>
           <div style={styles.card} className="ui-card" data-daily-local-highs={one ? (h ? (h.err ? 'error' : h.highs.length) : 'loading') : 'pick'}>
@@ -66,6 +86,13 @@ export default function DailyLocal({ scope, onPickRegion, setSelectedApt, styles
             {one && !h && <p style={{ ...p, fontSize: 12.5 }}>최근 3년 거래와 비교하는 중… 처음 여는 지역은 10초쯤 걸려요.</p>}
             {h?.err && <p style={{ ...p, fontSize: 12.5, color: '#B23A2E' }}>지난 거래를 받지 못해 신고가를 못 찾았어요. 잠시 뒤 다시 열어 주세요.</p>}
             {h?.highs && (h.highs.length ? table(h.highs, 'highs') : <p style={{ ...p, fontSize: 12.5 }}>이날 신고가는 없어요.</p>)}
+            {hs && (
+              <ul data-daily-local-insight="1" style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 12.5, lineHeight: 1.8 }}>
+                <li>신고 {d.total}건 중 신고가 {h.highs.length}건({Math.round((h.highs.length / d.total) * 1000) / 10}%). 이전 최고가보다 오른 폭의 중간값은 <b>{hs.medianGain}%</b>예요.</li>
+                <li>1% 이하로 살짝 넘은 거래 {hs.within1}건 · 10% 이상 넘은 거래 {hs.over10}건 · 1년 넘게 깨지지 않던 기록 {hs.oldRecord1y}건</li>
+                <li>전용 60㎡ 이하 {hs.area.small}건 · 60~85㎡ {hs.area.mid}건 · 85㎡ 초과 {hs.area.large}건</li>
+              </ul>
+            )}
             {h?.highs && <p style={mute}>{h.from.slice(0, 4)}년 {Number(h.from.slice(4))}월 이후 같은 단지·같은 면적의 앞선 거래와 비교했어요. 그보다 오래된 최고가는 모르고, 앞선 거래가 없는 집은 빠져요.{h.missing > 0 && ` ${h.missing}달 치는 받지 못해 빠졌어요.`}</p>}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: one ? 'minmax(0, 1fr)' : 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 12 }}>

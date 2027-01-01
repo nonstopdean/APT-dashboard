@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGION_GROUPS as G } from '../lib/regions.js';
-import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf } from '../lib/daily-local.js';
+import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf, addStats, seriesOf } from '../lib/daily-local.js';
 import { focusWeekly } from '../lib/weekly-report.js';
 
 const T = (o) => ({ apt: '가', dong: '명지동', area: 84.9, floor: 3, year: 2026, month: 12, day: 20, amount: 50000, buildYear: 2018, pricePerPyeong: 1470.6, ...o });
@@ -55,4 +55,14 @@ test('주간 시황: 고른 지역', () => {
   const k = focusWeekly(all, agg, '부산>서부산권>강서구');
   assert.deepEqual([k.rows.map((r) => r.full), k.rank, k.of], [['부산>서부산권>강서구', '부산', '전국'], 2, 2]);
   assert.equal(focusWeekly(all, agg, '없음'), null);
+});
+test('날짜별 건수', () => {
+  const a = addStats(null, '20270102', [{ code: 'x', trades: [1, 2] }, { code: 'y', base: true }]);
+  assert.deepEqual(a, { 20270102: { x: 2 } });
+  const b = addStats(addStats(a, '20270102', [{ code: 'z', trades: [1] }]), '20270103', [{ code: 'x', trades: [] }, { code: 'y', trades: [1, 1, 1] }]);
+  assert.deepEqual(seriesOf(b, ['x', 'y']), [{ d: '20270102', n: 2, miss: 1 }, { d: '20270103', n: 3, miss: 0 }]);
+  assert.deepEqual(seriesOf(b, ['z']), [{ d: '20270102', n: 1, miss: 0 }]);
+  assert.deepEqual(addStats(a, '20270103', [{ code: 'y', base: true }]), a);
+  assert.deepEqual(Object.keys(addStats(b, '20270104', [{ code: 'x', trades: [] }], 2)), ['20270103', '20270104']);
+  assert.deepEqual(seriesOf(null, ['x']), []);
 });
