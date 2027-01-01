@@ -2,7 +2,7 @@ import { fetchRegionMonth, runPool } from '../../../lib/molit';
 import { REGION_GROUPS } from '../../../lib/regions';
 import { kvReady, kvGet, kvMGet, kvMSet, kvSetEx, kvIncrBy } from '../../../lib/kv';
 import { countsOf, diffNew, kstDate, monthsToFetch, monthsBefore, makeGate, failKind } from '../../../lib/daily-report';
-import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf, addStats, seriesOf } from '../../../lib/daily-local';
+import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf, addStats, seriesOf, hitsOf } from '../../../lib/daily-local';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -73,6 +73,15 @@ export async function GET(request) {
     const secret = (process.env.CRON_SECRET || '').trim(); const auth = (request.headers.get('authorization') || '').trim();
     // 크론이 아니면 "아직 기준이 없는 지역의 첫 기준 잡기"만 된다(다 잡으면 아무 일도 안 한다)
     return Response.json(await run(serviceKey, Boolean(secret) && auth !== `Bearer ${secret}`), { headers: { 'Cache-Control': 'no-store' } });
+  }
+  // v379: 지도에서 연 단지·관심 단지의 최근 7번 새 신고 — ?k=지역|동|단지(여러 번, 최대 30개). 신고가인지는 여기서 모른다(3년 자료가 필요해서).
+  const keys = [...new Set(sp.getAll('k').map((s) => String(s).slice(0, 120)))].filter((s) => s.split('|').length === 3).slice(0, 30);
+  if (keys.length) {
+    const sidos = [...new Set(keys.map((k) => scopeOf(REGION_GROUPS, k.split('|')[0])).filter((s) => s && !s.capital).map((s) => s.sido))];
+    const dates = ((await kvGet('dl:index')) || []).slice(0, 7);
+    const got = await Promise.all(sidos.map((s) => kvMGet(dates.map((d) => `dl:d:${d}:${s}`))));
+    const hits = sidos.flatMap((s, i) => hitsOf(dates.map((d) => ({ date: d, day: got[i][`dl:d:${d}:${s}`] })), keys));
+    return Response.json({ dates, hits }, { headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=300' } });
   }
   const scope = scopeOf(REGION_GROUPS, sp.get('code')); if (!scope || scope.capital) return no('수도권 밖 지역을 골라 주세요.', 400);
   const [index0, state, lastrun] = await Promise.all(['dl:index', 'dl:state', 'dl:lastrun'].map((k) => kvGet(k)));

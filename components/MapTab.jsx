@@ -1485,7 +1485,7 @@ export default function MapTab({
                 <div data-fresh-filter="1" style={{ padding: '6px 14px', borderBottom: `1px solid ${PALETTE.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <button
                     type="button" data-fresh-only={freshOnly ? '1' : '0'} onClick={() => setFreshOnly((v) => !v)}
-                    title="가장 최근 수도권 일일 신고에 새 매매 거래가 공개된 단지만 보여요"
+                    title="가장 최근 일일 신고에 새 매매 거래가 공개된 단지만 보여요"
                     style={{ ...chipStyle(freshOnly), padding: '3px 9px', fontSize: 10.5 }}
                   >
                     🆕 새 신고 단지만 {freshCount}

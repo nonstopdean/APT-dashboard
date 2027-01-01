@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { localComplexMatches } from '../lib/complex-search';
+import { isCapitalCode } from '../lib/daily-map';
 import { searchRegions, searchDongs } from '../lib/region-search';
 
 // v238: 지도 탭 왼쪽 검색 패널 — 단지 이름·지역(시·도/시·군·구/동) 하나의 검색창.
@@ -182,7 +183,7 @@ export default function MapSearchPanel({
             {onOpenDailyReport && (
               <button type="button" data-daily-list-report="1" onClick={onOpenDailyReport}
                 style={{ marginTop: 6, width: '100%', border: `1px solid ${P.accent}`, borderRadius: 10, padding: '8px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: '#fff', color: P.accent }}>
-                수도권 일일 신고 전체 보기 ›
+                {dailyList.regions?.length && dailyList.regions.every((g) => !isCapitalCode(g.code)) ? `${dailyList.regions[0].label} 일일 신고 보기 ›` : '수도권 일일 신고 전체 보기 ›'}
               </button>
             )}
           </div>

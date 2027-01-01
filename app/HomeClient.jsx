@@ -17,6 +17,7 @@ import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { nearestStation, allStations } from '../lib/subway';
 import { SIDO_REGIONS, roneRegionLabel } from '../lib/rone-regions';
 import { parseSearchQuery } from '../lib/search-parse';
+import { buildDaily, latestDate, localToLoad, fetchDailyWeek, isCapitalCode } from '../lib/daily-map';
 import { complexIdentity } from '../lib/complex-name';
 import { normalizeComplexName, findKaptMatch } from '../lib/complex-match';
 import { buildChangeIndex, changeNote, lastCompleteYm } from '../lib/market-change';
@@ -1898,59 +1899,29 @@ export default function HomeClient() {
 
   // v264: 최근 일일 신고 리포트(수도권)의 신고가 단지 — 지도 핀·목록에 🔺. 지도 탭을 열 때 한 번 받는다(리포트 API는 CDN 10분 저장).
   // 키는 지도 단지 키와 같은 "지역코드|동|단지명"(리포트도 실거래 원본 이름을 그대로 쓴다). 같은 단지 여러 건이면 가장 비싼 것.
-  const [dailyHighs, setDailyHighs] = useState(null); // { date, map: Map(key → { p, pm, ar }) }
+  // v379: 수도권 밖은 지금 보는 구·시·군만 따로 받아(localDaily, 아래 mapPanelList 뒤의 effect) 같은 모양으로 합친다.
+  const [capitalDaily, setCapitalDaily] = useState(null); // 수도권 리포트 { date, trades, highs, byRegion }
+  const [localDaily, setLocalDaily] = useState({}); // 코드 → { date, trades, highs, byRegion } (못 받았거나 아직 없으면 빈 것)
   useEffect(() => {
-    if (viewMode !== 'map' || dailyHighs) return undefined;
+    if (viewMode !== 'map' || capitalDaily) return undefined;
     let cancelled = false;
     fetch('/api/daily-report')
       .then((r) => r.json())
-      .then((j) => {
-        if (cancelled) return;
-        const map = new Map();
-        (j?.report?.highs || []).forEach((h) => {
-          const key = `${h.c}|${h.g}|${h.a}`;
-          const prev = map.get(key);
-          if (!prev || h.p > prev.p) map.set(key, { p: h.p, pm: h.pm, ar: h.ar });
-        });
-        // v297: 단지별 새로 공개된 거래(관심 단지 알약 NEW) — 리포트의 trades(비싼 순 최대 1500건)로 센다
-        // v298: 거래 하나하나(list)도 담아 단지 상세 실거래 내역에 NEW·신고가 표시. 신고가는 highs와 같은 거래(면적·층·날짜·가격)
-        const sig = (t) => `${t.c}|${t.g}|${t.a}|${t.ar}|${t.f}|${t.y}.${t.m}.${t.d}|${t.p}`;
-        const highSigs = new Set((j?.report?.highs || []).map(sig));
-        const news = new Map();
-        const all = []; // v299: 지도 왼쪽 "새로 공개된 실거래" 목록용(리포트 거래 전부)
-        (j?.report?.trades || []).forEach((t) => {
-          const key = `${t.c}|${t.g}|${t.a}`;
-          const prev = news.get(key) || { n: 0, p: 0, ar: null, list: [] };
-          prev.n += 1;
-          if (t.p > prev.p) { prev.p = t.p; prev.ar = t.ar; }
-          const it = { c: t.c, g: t.g, a: t.a, ar: t.ar, f: t.f, y: t.y, m: t.m, d: t.d, p: t.p, pm: null, high: highSigs.has(sig(t)) };
-          if (prev.list.length < 30) prev.list.push(it);
-          all.push(it);
-          news.set(key, prev);
-        });
-        (j?.report?.highs || []).forEach((h) => {
-          const it = news.get(`${h.c}|${h.g}|${h.a}`)?.list.find((x) => x.high && x.p === h.p && x.ar === h.ar && x.f === h.f)
-            || all.find((x) => x.high && x.c === h.c && x.g === h.g && x.a === h.a && x.p === h.p && x.ar === h.ar && x.f === h.f);
-          if (it) it.pm = h.pm || null;
-        });
-        // v268: 지역별 새로 공개된 거래 수(지도 위 "신규 실거래" 알약)
-        setDailyHighs({ date: j?.report?.date || '', map, news, all, byRegion: Array.isArray(j?.report?.byRegion) ? j.report.byRegion : [] });
-      })
-      .catch(() => { if (!cancelled) setDailyHighs({ date: '', map: new Map(), news: new Map(), all: [], byRegion: [] }); });
+      .then((j) => { if (!cancelled) setCapitalDaily(j?.report || {}); })
+      .catch(() => { if (!cancelled) setCapitalDaily({}); });
     return () => { cancelled = true; };
-  }, [viewMode, dailyHighs]);
+  }, [viewMode, capitalDaily]);
+  const dailyHighs = useMemo(() => buildDaily([capitalDaily, ...Object.values(localDaily)]), [capitalDaily, localDaily]); // map·news·all(v264·v297·v299)·byRegion(v268)·dateOf
   const dailyHighMap = dailyHighs?.map;
   const dailyNewsMap = dailyHighs?.news; // v304: 단지 key → { n, ... } 최근 일일 신고 새 거래(지도 핀 🆕)
-  // v297: 관심 단지 중 최근 일일 신고(수도권)에 새 거래가 잡힌 단지 — key → { n, p, ar, high, date }
+  // v297: 관심 단지 중 최근 일일 신고에 새 거래가 잡힌 단지 — key → { n, p, ar, high, date }
   // v301: 관심 단지는 최근 7일 리포트에서 새 신고를 찾는다(그날 못 봤어도 남게). 서버가 맞는 거래만 돌려준다(/api/daily-report?k=…).
   const starKeysSig = useMemo(() => starredApts.map((r) => `${r.regionCode}|${r.dong || ''}|${r.apt}`).sort().join('\n'), [starredApts]);
-  const [starWeek, setStarWeek] = useState(null); // { sig, latest, map: key → { n, p, ar, high, date, list } }
+  const [starWeek, setStarWeek] = useState(null); // { sig, latestOf(코드), map: key → { n, p, ar, high, date, list } }
   useEffect(() => {
     if (viewMode !== 'map' || !starKeysSig || starWeek?.sig === starKeysSig) return undefined;
     let cancelled = false;
-    const qs = starKeysSig.split('\n').map((k) => `k=${encodeURIComponent(k)}`).join('&');
-    fetch(`/api/daily-report?days=7&${qs}`)
-      .then((r) => r.json())
+    fetchDailyWeek(starKeysSig.split('\n'))
       .then((j) => {
         if (cancelled) return;
         const map = new Map();
@@ -1965,9 +1936,9 @@ export default function HomeClient() {
           map.set(key, g);
         });
         map.forEach((g) => g.list.sort((a, b) => (b.rd > a.rd ? 1 : b.rd < a.rd ? -1 : b.p - a.p)));
-        setStarWeek({ sig: starKeysSig, latest: (j?.dates || [])[0] || '', days: (j?.dates || []).length, map });
+        setStarWeek({ sig: starKeysSig, latestOf: j.latestOf, map });
       })
-      .catch(() => { if (!cancelled) setStarWeek({ sig: starKeysSig, latest: '', days: 0, map: new Map() }); });
+      .catch(() => { if (!cancelled) setStarWeek({ sig: starKeysSig, latestOf: () => '', map: new Map() }); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, starKeysSig]);
@@ -1980,11 +1951,11 @@ export default function HomeClient() {
       const key = `${r.regionCode}|${r.dong || ''}|${r.apt}`;
       if (week) {
         const g = week.map.get(key);
-        if (g) m.set(key, { ...g, week: true, latest: g.date === week.latest });
+        if (g) m.set(key, { ...g, week: true, latest: g.date === week.latestOf(r.regionCode) });
         return;
       }
       const nw = dailyHighs.news.get(key);
-      if (nw) m.set(key, { ...nw, high: Boolean(dailyHighMap?.get(key)), date: dailyHighs.date, latest: true });
+      if (nw) m.set(key, { ...nw, high: Boolean(dailyHighMap?.get(key)), date: dailyHighs.dateOf(r.regionCode), latest: true });
     });
     return m.size ? m : null;
   }, [starredApts, starKeysSig, starWeek, dailyHighs, dailyHighMap]);
@@ -1995,11 +1966,10 @@ export default function HomeClient() {
   useEffect(() => {
     if (!detailKey || starNews?.get(detailKey)?.week || detailWeek?.key === detailKey) return undefined;
     let cancelled = false;
-    fetch(`/api/daily-report?days=7&k=${encodeURIComponent(detailKey)}`)
-      .then((r) => r.json())
+    fetchDailyWeek([detailKey])
       .then((j) => {
         if (cancelled) return;
-        const list = (j?.hits || []).slice().sort((a, b) => (b.rd > a.rd ? 1 : b.rd < a.rd ? -1 : b.p - a.p));
+        const list = j.hits;
         setDetailWeek({ key: detailKey, list, date: list[0]?.rd || '' });
       })
       .catch(() => { if (!cancelled) setDetailWeek({ key: detailKey, list: [], date: '' }); });
@@ -2015,7 +1985,7 @@ export default function HomeClient() {
     if (detailWeek?.key === starIdOf(selectedApt)) return detailWeek.list.length ? { date: detailWeek.date, list: detailWeek.list, week: true } : null;
     if (!dailyHighs?.news?.size) return null;
     const nw = dailyHighs.news.get(starIdOf(selectedApt));
-    return nw ? { date: dailyHighs.date, list: nw.list || [] } : null;
+    return nw ? { date: dailyHighs.dateOf(selectedApt.regionCode), list: nw.list || [] } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedApt, propertyType, isSilv, dailyHighs, starNews, detailWeek]);
 
@@ -3037,7 +3007,27 @@ export default function HomeClient() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, recentOpen, txByKey, mapPanelList, isRent, dailyHighMap]);
-  // v268: 지도 위 "신규 실거래" 알약 — 지금 화면 안 단지들이 속한 구·시의 최근 일일 신고 건수(수도권만, 매매일 때만)
+  // v379: 화면에 보이는 수도권 밖 구·시·군의 최근 일일 신고(아파트 매매). 새 거래를 먼저 그리고, 신고가(3년 비교, 처음엔 몇 초)는 한 곳씩 뒤에 붙인다.
+  const localLoading = useRef(new Set());
+  useEffect(() => {
+    if (viewMode !== 'map' || isRent || isSilv || propertyType !== 'apt') return;
+    const codes = localToLoad(mapPanelList?.keys, localDaily).filter((c) => !localLoading.current.has(c));
+    if (!codes.length) return;
+    codes.forEach((c) => localLoading.current.add(c));
+    const ask = (q) => fetch(`/api/daily-local?${q}`).then((r) => r.json()).then((j) => (j?.ok ? j : null)).catch(() => null);
+    (async () => {
+      const got = await Promise.all(codes.map((c) => ask(`code=${c}`)));
+      const pack = (j, highs) => ({ date: j?.date || '', trades: j?.trades || [], highs, byRegion: (j?.byRegion || []).map((r) => ({ ...r, h: highs.length })) });
+      setLocalDaily((p) => ({ ...p, ...Object.fromEntries(codes.map((c, i) => [c, pack(got[i], [])])) }));
+      for (let i = 0; i < codes.length; i += 1) {
+        if (got[i]?.trades?.length) {
+          const h = await ask(`code=${codes[i]}&date=${got[i].date}&highs=1`); // eslint-disable-line no-await-in-loop
+          if (h?.highs?.length) setLocalDaily((p) => ({ ...p, [codes[i]]: pack(got[i], h.highs) }));
+        }
+      }
+    })();
+  }, [viewMode, isRent, isSilv, propertyType, mapPanelList, localDaily]);
+  // v268: 지도 위 "신규 실거래" 알약 — 지금 화면 안 단지들이 속한 구·시의 최근 일일 신고 건수(매매일 때만)
   const dailyPill = useMemo(() => {
     const keys = mapPanelList?.keys;
     if (viewMode !== 'map' || isRent || !keys || !keys.size || !dailyHighs?.byRegion?.length) return null;
@@ -3045,7 +3035,7 @@ export default function HomeClient() {
     let n = 0; let h = 0;
     dailyHighs.byRegion.forEach((g) => { if (codes.has(String(g.code))) { n += g.n || 0; h += g.h || 0; } });
     if (!n) return null;
-    const d = String(dailyHighs.date || '');
+    const d = latestDate(dailyHighs, codes);
     return {
       n, h, codes: [...codes].sort().join(','),
       label: codes.size === 1 ? labelFor([...codes][0]) : `화면 속 ${codes.size}개 구·시`,
@@ -3064,12 +3054,12 @@ export default function HomeClient() {
       key: `${t.c}|${t.g}|${t.a}`, apt: t.a, dong: t.g, regionCode: t.c, area: t.ar, floor: t.f,
       d8: `${t.y}${String(t.m).padStart(2, '0')}${String(t.d).padStart(2, '0')}`, price: t.p, high: t.high, pm: t.pm,
     }));
-    const d = String(dailyHighs.date || '');
     // v300: 여러 구·시면 제목에 이름(3곳까지), 목록 위에 구·시 고르기 알약(건수 많은 순)
     const byCode = new Map();
     rows.forEach((r) => byCode.set(String(r.regionCode), (byCode.get(String(r.regionCode)) || 0) + 1));
     const regions = [...byCode.entries()].sort((a, b) => b[1] - a[1]).map(([code, n]) => ({ code, n, label: labelFor(code) }));
     const names = regions.map((g) => g.label);
+    const d = latestDate(dailyHighs, regions.map((g) => g.code));
     return {
       rows, total: rows.length, highs: rows.filter((r) => r.high).length, regions,
       title: names.length <= 1 ? (names[0] || labelFor([...codes][0])) : names.length <= 3 ? names.join('·') : `${names[0]} 외 ${names.length - 1}곳`,
@@ -3781,7 +3771,12 @@ export default function HomeClient() {
             onPickRecentView={pickRecentView}
             dailyList={dailyList}
             onCloseDailyList={() => setDailyListCodes(null)}
-            onOpenDailyReport={() => { setDailyListCodes(null); setViewMode('daily'); }}
+            onOpenDailyReport={() => {
+              // v379: 수도권 밖 목록이었으면 일일 신고 화면도 그 지역으로 연다(DailyReport가 기억하는 값과 같은 형식)
+              const r = dailyList?.regions?.every((g) => !isCapitalCode(g.code)) ? dailyList.regions[0] : null;
+              try { const v = JSON.parse(localStorage.getItem('apt-dashboard-daily-scope') || '{}'); const picks = (v?.picks || []).filter((x) => x.code !== r?.code); const on = r ? { code: r.code, label: r.label } : null; localStorage.setItem('apt-dashboard-daily-scope', JSON.stringify({ on, picks: on ? [on, ...picks].slice(0, 8) : picks })); } catch { /* 저장 못 함 */ }
+              setDailyListCodes(null); setViewMode('daily');
+            }}
             recent={viewRecent}
             recentOpen={recentOpen}
             onToggleRecent={() => setRecentOpen((v) => !v)}

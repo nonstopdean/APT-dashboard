@@ -376,7 +376,7 @@ export default function ComplexTradePanel({
               );
             })}
           </div>
-          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>수도권 일일 신고 기준{week ? '(최근 7번)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
+          <div style={{ fontSize: 10.5, color: BLUE.muted, marginTop: 6 }}>일일 신고 기준{week ? '(최근 7번)' : ''} · 아래 내역에 NEW로 표시돼요(국토부 자료가 늦게 반영되면 안 보일 수 있어요)</div>
         </div>
       )}
 
