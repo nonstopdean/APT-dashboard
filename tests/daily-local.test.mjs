@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGION_GROUPS as G } from '../lib/regions.js';
-import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf, addStats, seriesOf } from '../lib/daily-local.js';
+import { localRegions, scopeOf, pendingOf, nextState, mergeDay, viewOf, highsOf, addStats, seriesOf, mergeRentDay, rentViewOf } from '../lib/daily-local.js';
 import { focusWeekly } from '../lib/weekly-report.js';
 
 const T = (o) => ({ apt: '가', dong: '명지동', area: 84.9, floor: 3, year: 2026, month: 12, day: 20, amount: 50000, buildYear: 2018, pricePerPyeong: 1470.6, ...o });
@@ -65,4 +65,11 @@ test('날짜별 건수', () => {
   assert.deepEqual(addStats(a, '20270103', [{ code: 'y', base: true }]), a);
   assert.deepEqual(Object.keys(addStats(b, '20270104', [{ code: 'x', trades: [] }], 2)), ['20270103', '20270104']);
   assert.deepEqual(seriesOf(null, ['x']), []);
+});
+test('전월세 하루치', () => {
+  const a = mergeRentDay(null, [{ code: 'x', n: 3, j: 2, jd: [30000, 10000], since: '1' }, { code: 'y', base: true }]);
+  const b = mergeRentDay(a, [{ code: 'z', n: 1, j: 1, jd: [50000], since: '1' }]);
+  assert.deepEqual(rentViewOf(b, ['x', 'y', 'z', 'w']), { have: 2, n: 4, jeonse: 3, medianJeonse: 30000 });
+  assert.deepEqual(rentViewOf(a, ['y']), { have: 0, n: 0, jeonse: 0, medianJeonse: null });
+  assert.equal(rentViewOf(null, ['x']).have, 0);
 });

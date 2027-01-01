@@ -56,6 +56,9 @@ export default function DailyLocal({ scope, onPickRegion, setSelectedApt, styles
             <p data-daily-local-summary="1" style={p}>{md(d.date)} 새로 공개된 {scope.label} 아파트 매매 신고는 <b>{d.total.toLocaleString('ko-KR')}건</b>이에요.
               {d.trades[0] && <> 중간값은 <b>{fmtWon(median(d.trades.map((t) => t.p)))}</b>이고, 가장 비싼 거래는 <b>{!one && `${labelFor(d.trades[0].c)} `}{d.trades[0].a}</b> 전용 {Math.round(d.trades[0].ar)}㎡ <b>{fmtWon(d.trades[0].p)}</b>이에요.</>}
             </p>
+            {d.rent && <p data-daily-local-rent={d.rent.have} style={{ ...p, marginTop: 6 }}>{d.rent.have === 0
+              ? '전월세 신고는 아직이에요. 매매를 다 받은 뒤 낮 동안 채워져요.'
+              : <>전월세 신고는 <b>{d.rent.n.toLocaleString('ko-KR')}건</b>(전세 {d.rent.jeonse.toLocaleString('ko-KR')} · 월세 {(d.rent.n - d.rent.jeonse).toLocaleString('ko-KR')})이에요.{d.rent.medianJeonse != null && <> 전세 보증금 중간값은 <b>{fmtWon(d.rent.medianJeonse)}</b>이에요.</>}{d.rent.have < d.scope.n && ` ${d.scope.n - d.rent.have}곳은 아직 빠졌어요.`}</>}</p>}
             <p style={mute}>국토부 자료에 신고일이 없어서, {d.since ? `${md(d.since)}에 저장한 자료` : '전날 저장본'}와 비교해 새로 나타난 거래를 셌어요. 직거래와 취소된 거래는 뺐어요.
               {d.missing.length > 0 && ` ${d.missing.length}곳은 이날 자료가 아직 없어요(늦게 받거나 국토부 오류).`}{d.base.length > 0 && ` ${d.base.length}곳은 이날 기준만 잡았어요.`}</p>
           </>

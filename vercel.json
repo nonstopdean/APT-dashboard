@@ -111,6 +111,18 @@
     {
       "path": "/api/daily-local?run=6",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/daily-local?run=7",
+      "schedule": "15 4 * * *"
+    },
+    {
+      "path": "/api/daily-local?run=8",
+      "schedule": "15 6 * * *"
+    },
+    {
+      "path": "/api/daily-local?run=9",
+      "schedule": "15 7 * * *"
     }
   ]
 }
