@@ -3,6 +3,7 @@ import { REGION_GROUPS, SIDO_AGGREGATES } from '../../../lib/regions';
 import { searchRegions, sidoShort } from '../../../lib/region-search';
 import { lastCompleteYm } from '../../../lib/market-change';
 import { matchWeekly, summarizeTrades, briefLines } from '../../../lib/region-brief';
+import { unsoldOf, unsoldLine } from '../../../lib/unsold';
 import { regulationOf } from '../../../lib/regulation-status';
 import { zonesOf, REDEV_STAGES, REDEV_UPDATED } from '../../../lib/redev-zones';
 
@@ -48,10 +49,11 @@ export async function GET(request) {
   if (!region) return Response.json({ ok: false, error: '지역 코드(code=5자리) 또는 이름(q=)을 넣어 주세요.' }, { status: 400 });
 
   const origin = new URL(request.url).origin;
-  const [weeklyRes, monthlyRes, dailyRes] = await Promise.all([
+  const [weeklyRes, monthlyRes, dailyRes, unsoldRes] = await Promise.all([
     getJson(origin, '/api/weekly-report'),
     getJson(origin, '/api/region-prices'),
     /^(11|28|41)/.test(code) ? getJson(origin, '/api/daily-report') : Promise.resolve(null),
+    Promise.race([getJson(origin, '/api/unsold'), new Promise((r) => { setTimeout(() => r(null), 12000); })]),
   ]);
 
   const short = sidoShort(region.sido);
@@ -88,7 +90,10 @@ export async function GET(request) {
 
   const regulation = region.kind === 'sgg' ? regulationOf(region.sido, region.name) : null;
   const zones = zonesOf(code);
-  const lines = briefLines({ label: region.label, weekly, weekDesc: weekly?.weekDesc, monthly, trades, daily, regulation, zones });
+  const uns = unsoldRes?.ok ? unsoldOf(unsoldRes, short, region.name) : null;
+  const unsold = uns ? { ym: unsoldRes.ym, months: unsoldRes.months, ...uns } : null;
+  const unsoldText = unsold ? unsoldLine(unsold, unsold.ym, region.label) : null;
+  const lines = briefLines({ label: region.label, weekly, weekDesc: weekly?.weekDesc, monthly, trades, daily, regulation, zones, unsoldText });
 
   return Response.json(
     {
@@ -102,6 +107,7 @@ export async function GET(request) {
       tradesError,
       backupNote,
       daily,
+      unsold,
       regulation,
       zones,
       stages: REDEV_STAGES,
@@ -111,6 +117,7 @@ export async function GET(request) {
         monthly: '한국부동산원 (월) 아파트 평균매매가격',
         trades: '국토교통부 아파트 매매 실거래가(직거래·해제 제외, 최근 12개월)',
         daily: '도갱노노 매일 아침 수도권 신고 집계',
+        unsold: '국토교통부 미분양주택현황(통계청 KOSIS)',
         regulation: '국토부·경기도 발표(언론 확인, 수동 정리)',
         zones: '성남시 고시공고 원문·언론·중개사(항목마다 표시)',
       },

@@ -176,6 +176,7 @@ export default function RegionBrief({ styles }) {
             <Tile title="실거래(최근 3개월)" value={w ? `${w.nRecent.toLocaleString('ko-KR')}건` : '-'} sub={w ? <>직전 3개월 대비 <Pct v={w.countChg} d={1} /></> : null} />
             <Tile title="평당가 중간값(공급면적)" value={w?.ppRecent ? fmtMan(w.ppRecent) : '-'} sub={w ? <>직전 3개월 대비 <Pct v={w.ppChg} d={1} /></> : null} />
             <Tile title="신고가(최근 3개월)" value={t ? `${t.highs.count}건` : '-'} sub="최근 1년 안 최고가 경신" />
+            {d.unsold && <Tile title={`미분양${d.unsold.whole ? `(${d.unsold.whole} 전체)` : ''}`} value={`${d.unsold.all.at(-1).toLocaleString('ko-KR')}호`} sub={`${fmtYm(d.unsold.ym)} · 준공 후 ${d.unsold.done.at(-1)?.toLocaleString('ko-KR') ?? '-'}호`} />}
           </div>
 
           {t && (

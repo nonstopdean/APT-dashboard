@@ -3,6 +3,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell,
 } from 'recharts';
 import { PALETTE, SIDO_SHORT_NAMES, fmtYm, TD_WRAP } from '../lib/ui-helpers';
+import Unsold from './Unsold';
 import { moveInByRegion, moveInYearTable, moveInMonthly } from '../lib/move-in-supply';
 
 // v231: 입주 물량 기간. 이번 달부터 앞으로 N개월, 또는 지난 12개월.
@@ -71,9 +72,10 @@ export default function SubscriptionsTab({
               {SIDO_SHORT_NAMES.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <div style={styles.toggleBtn(subsSubView === 'list')} onClick={() => setSubsSubView('list')}>분양공고 목록</div>
             <div style={styles.toggleBtn(subsSubView === 'supply')} onClick={() => setSubsSubView('supply')}>입주물량(공급)</div>
+            <div style={styles.toggleBtn(subsSubView === 'unsold')} onClick={() => setSubsSubView('unsold')}>미분양</div>
           </div>
         </div>
         {subsSubView === 'list' && subsTabLoading && (
@@ -82,6 +84,7 @@ export default function SubscriptionsTab({
         {subsSubView === 'list' && !subsTabLoading && subsTabRows.length === 0 && (
           <p style={{ fontSize: 12, color: PALETTE.textMuted }}>최근 1년 내 모집공고가 없어요.</p>
         )}
+        {subsSubView === 'unsold' && <Unsold sido={subsTabSido} styles={styles} />}
         {subsSubView === 'supply' && (
           <>
             <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '-6px 0 10px', lineHeight: 1.5 }}>
