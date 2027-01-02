@@ -745,7 +745,7 @@ export default function HomeClient() {
   }, [selectedApt?.apt, selectedApt?.dong, selectedApt?.regionCode]);
   // v348: 내 매물 옮기기 링크(#homes=…)로 열면 비교 → 재개발 vs 아파트로. 내용은 MyHomes가 읽고 지운다.
   useEffect(() => {
-    const go = () => { if (window.location.hash.startsWith('#homes=')) { setCompareSection('redev'); setViewMode('compare'); } };
+    const go = () => { if (window.location.hash.startsWith('#homes=')) { setCompareSection('redev'); setViewMode('compare'); } else if (window.location.hash.startsWith('#sale=')) setViewMode('onbid'); }; // v383: 경·공매 옮기기 링크
     go();
     window.addEventListener('hashchange', go);
     return () => window.removeEventListener('hashchange', go);

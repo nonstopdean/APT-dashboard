@@ -14,6 +14,7 @@ import { indexHouseholds, findHouseholds } from '../lib/household-match';
 import { newHome, cleanHomes, HOMES_KEY, MAX_HOMES } from '../lib/my-homes';
 import VillaPicks from './VillaPicks';
 import { countHere, OPEN_KEY } from '../lib/onbid';
+import { AUCTION_KEY, SALE_TAB_KEY } from '../lib/auction';
 import { LOAN_AS_OF } from '../lib/loan-limit';
 import { TAX_AS_OF } from '../lib/acq-tax';
 import {
@@ -75,6 +76,9 @@ function Row({ label, children }) {
 const Pills = ({ name, items, value, onPick }) => items.map(([k, l]) => <button key={k} type="button" data-pick={`${name}-${k}`} aria-pressed={value === k} style={pill(value === k)} onClick={() => onPick(k)}>{l}</button>);
 
 export default function BuyPick({ styles, onOpenOnbid = null }) {
+  const [court, setCourt] = useState({}); // v383: 지역코드 → 내가 담아 둔 법원 경매 수
+  useEffect(() => { try { const n = {}; JSON.parse(window.localStorage.getItem(AUCTION_KEY) || '[]').forEach((h) => { if (h?.code) n[h.code] = (n[h.code] || 0) + 1; }); setCourt(n); } catch (e) { /* 저장 막힘 */ } }, []);
+  const openCourt = () => { try { window.sessionStorage.removeItem(OPEN_KEY); window.localStorage.setItem(SALE_TAB_KEY, 'court'); } catch (e) { /* 공매 탭으로 열린다 */ } onOpenOnbid(); };
   const [onbid, setOnbid] = useState({}); // v381: 지역코드 → { bid, direct } 공매로 나온 집 수
   const [f, setF] = useState(BASE);
   const [mort, setMort] = useState(null); // 한국은행 주담대 금리
@@ -264,8 +268,13 @@ export default function BuyPick({ styles, onOpenOnbid = null }) {
                     </div>
                   ))}
                 </div>
+                {onOpenOnbid && court[r.code] > 0 && (
+                  <button type="button" data-pick-court={r.code} onClick={openCourt} style={{ display: 'block', border: 'none', background: 'none', padding: '10px 0 0', fontSize: 13, fontWeight: 600, color: PALETTE.textSecondary, cursor: 'pointer', textAlign: 'left' }}>
+                    ⚖️ 이 지역에 담아 둔 경매 물건 {court[r.code]}건 <b style={{ color: PALETTE.accentDark }}>따로 보기 ›</b>
+                  </button>
+                )}
                 {onOpenOnbid && onbid[r.code] && onbid[r.code].bid + onbid[r.code].direct > 0 && (
-                  <button type="button" data-pick-onbid={r.code} onClick={() => openOnbid(r)} style={{ border: 'none', background: 'none', padding: '10px 0 0', fontSize: 13, fontWeight: 600, color: PALETTE.textSecondary, cursor: 'pointer', textAlign: 'left' }}>
+                  <button type="button" data-pick-onbid={r.code} onClick={() => openOnbid(r)} style={{ display: 'block', border: 'none', background: 'none', padding: '10px 0 0', fontSize: 13, fontWeight: 600, color: PALETTE.textSecondary, cursor: 'pointer', textAlign: 'left' }}>
                     🔨 이 지역에 공매로 나온 집도 있어요: {[onbid[r.code].bid && `입찰 ${onbid[r.code].bid}건`, onbid[r.code].direct && `바로 계약 ${onbid[r.code].direct}건`].filter(Boolean).join(' · ')} <b style={{ color: PALETTE.accentDark }}>따로 보기 ›</b>
                   </button>
                 )}
