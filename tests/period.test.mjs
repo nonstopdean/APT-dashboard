@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ymAdd, ymCount, ymList, fixRange, shiftRange, planLoads, collectTx } from '../lib/period.js';
+import { ymAdd, ymCount, ymList, fixRange, shiftRange, planLoads, collectTx, parseYm, moveKnob, nearKnob } from '../lib/period.js';
 
 test('달 계산', () => {
   assert.equal(ymAdd('202601', -1), '202512'); assert.equal(ymAdd('202512', 1), '202601'); assert.equal(ymAdd('202612', -239), '200701');
@@ -15,7 +15,8 @@ test('기간 바로잡기와 앞뒤로 옮기기', () => {
 });
 test('없는 달만 최근부터 나눠 받는다', () => {
   const none = () => false;
-  assert.deepEqual(planLoads(['11710'], ymList('200701', '202612'), none).map((r) => [r.start, r.end, r.pairs]), [['201701', '202612', 120], ['200701', '201612', 120]]);
+  const long = planLoads(['11710'], ymList('200701', '202612'), none).map((r) => [r.start, r.end, r.pairs]); // 240 = 36×6 + 24
+  assert.equal(long.length, 7); assert.deepEqual(long[0], ['202401', '202612', 36]); assert.deepEqual(long[6], ['200701', '200812', 24]);
   const have = new Set(['A_202601', 'B_202601', 'A_202602']);
   assert.deepEqual(planLoads(['A', 'B'], ymList('202512', '202603'), (k) => have.has(k)), [
     { codes: ['A', 'B'], start: '202602', end: '202603', pairs: 4 }, { codes: ['A', 'B'], start: '202512', end: '202512', pairs: 2 }]);
@@ -24,4 +25,18 @@ test('없는 달만 최근부터 나눠 받는다', () => {
 test('거래 모으기: 고른 달만, 최근 계약부터', () => {
   const raw = { A_202001: [{ year: 2020, month: 1, day: 3 }, { year: 2020, month: 1, day: 20 }], A_202002: [{ year: 2020, month: 2, day: 1, x: 1 }], A_202003: [{ year: 2020, month: 3, day: 1 }] };
   assert.deepEqual(collectTx(raw, ['A'], ['202001', '202002'], (t) => !t.x).map((t) => [t.day, t.regionCode]), [[20, 'A'], [3, 'A']]);
+});
+test('직접 적은 달 읽기', () => {
+  for (const t of ['202103', '2021.3', '2021.03', '2021-03', '2021/3', '2021 3', '2021년 3월', '21.3', ' 2021.03. ']) assert.equal(parseYm(t), '202103', t);
+  assert.equal(parseYm('2021'), '202101'); assert.equal(parseYm('2021년', true), '202112');
+  for (const t of ['', '2021.13', '202100', '20210', '3', 'abc', null, '18.05.01']) assert.equal(parseYm(t), '', String(t));
+});
+test('막대 손잡이: 서로 넘어가지 않고, 빈 곳은 가까운 쪽이 온다', () => {
+  const r = { start: '202001', end: '202012' };
+  assert.deepEqual(moveKnob(r, 'start', '202105'), { start: '202012', end: '202012' });
+  assert.deepEqual(moveKnob(r, 'end', '201905'), { start: '202001', end: '202001' });
+  assert.deepEqual(moveKnob(r, 'start', '201001'), { start: '201001', end: '202012' });
+  assert.equal(nearKnob(r, '202003'), 'start'); assert.equal(nearKnob(r, '202011'), 'end');
+  const one = { start: '202012', end: '202012' };
+  assert.equal(nearKnob(one, '202001'), 'start'); assert.equal(nearKnob(one, '202105'), 'end');
 });
