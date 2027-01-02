@@ -10,11 +10,14 @@ import {
   inPyeong, inUnit, monthlyAverage, complexRowsFromApi, fmtEok, dealPriceText, ymRange, monthTicks,
 } from '../lib/complex-trades';
 import { supplyPyeong } from '../lib/pyeong';
+import { FIRST_YM, planBack, ymAdd, ymCount } from '../lib/period';
+import RangeBar from './RangeBar';
 
 // v241: 지도 탭 단지 상세의 실거래가 — 아실처럼 매매/전월세 · 평형 · 동 · 층을 고르면
 // 그래프(거래 하나하나 점 + 월 평균 선)와 아래 실거래 내역(5개씩 더 보기)이 같이 바뀐다.
 // 지도에서 보고 있는 거래 유형(매매 또는 전월세)은 page.jsx가 이미 받은 aptHistory를 쓰고,
-// 다른 유형은 그 탭을 누를 때 여기서 받는다(최근 3년, 버튼으로 최대 20년).
+// 다른 유형은 그 탭을 누를 때 여기서 받는다(최근 3년).
+// v386: 3년보다 앞은 막대로 고른 만큼만 여기서 3년씩 나눠 받는다(older). 2006년(전월세 2011년)까지.
 // v242: 푸른 톤으로 다시 꾸밈(BLUE 토큰, lib/ui-helpers.js).
 const FIRST = 5;
 const MORE = 10;
@@ -61,7 +64,7 @@ function TipBox({ active, payload }) {
 }
 
 export default function ComplexTradePanel({
-  selectedApt, aptHistory, aptHistoryLoading, aptHistoryFullRange, loadFullAptHistory,
+  selectedApt, aptHistory, aptHistoryLoading, aptHistoryFullRange,
   isRent, tradeEndpoint, rentEndpoint, dailyNews = null,
 }) {
   const currentType = isRent ? 'rent' : 'trade';
@@ -72,14 +75,19 @@ export default function ComplexTradePanel({
   const [aptDongSel, setAptDongSel] = useState('all');
   const [floorSel, setFloorSel] = useState('all');
   const [limit, setLimit] = useState(FIRST);
-  const [other, setOther] = useState({ key: '', rows: [], loading: false, full: false, error: false });
-  // v246: 기간(1·3·5년, 0 = 전체). 단지를 바꿔도 고른 기간은 그대로 둔다.
-  const [years, setYears] = useState(3);
+  const [other, setOther] = useState({ key: '', rows: [], loading: false, error: false });
+  // v386: 기간(연.월). 단지를 바꿔도 고른 기간은 그대로 둔다.
+  const now = ymRange(0).end;
+  const [range, setRange] = useState(() => ({ start: ymAdd(now, -35), end: now }));
+  const [older, setOlder] = useState({}); // `${단지}|${유형}` → { from, rows, miss }
+  const [olderRun, setOlderRun] = useState(null); // { k, done, total } | { k, error }
+  const [olderTry, setOlderTry] = useState(0);
 
   // 단지가 바뀌면 처음 상태로
   useEffect(() => {
     setDeal(currentType); setRentKind('jeonse'); setPyeongSel(null); setAptDongSel('all'); setFloorSel('all'); setLimit(FIRST);
-    setOther({ key: '', rows: [], loading: false, full: false, error: false });
+    setOther({ key: '', rows: [], loading: false, error: false });
+    setOlder({}); setOlderRun(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aptKey]);
 
@@ -90,13 +98,13 @@ export default function ComplexTradePanel({
     // 받는 사이 단지·탭이 바뀌면 결과를 버린다(key가 다르면 그대로 둔다)
     const k = `${aptKey}|${deal}`;
     const { regionCode, apt, dong } = selectedApt;
-    setOther((o) => ({ ...(o.key === k ? o : { rows: [], full: false }), key: k, loading: true, error: false }));
+    setOther((o) => ({ ...(o.key === k ? o : { rows: [] }), key: k, loading: true, error: false }));
     // v245: 단지 하나만 받는다(서버가 apt·dong으로 걸러 줌) — 송파 전월세 3년치 14.5MB → 수십 KB
     fetch(`${ep}?codes=${regionCode}&start=${start}&end=${end}&apt=${encodeURIComponent(apt)}&dong=${encodeURIComponent(dong)}`)
       .then((r) => r.json())
       .then((json) => {
         const got = complexRowsFromApi(json, regionCode, apt, dong);
-        setOther((o) => (o.key === k ? { key: k, rows: got, loading: false, full: monthsBack > 36, error: false } : o));
+        setOther((o) => (o.key === k ? { key: k, rows: got, loading: false, error: false } : o));
       })
       .catch(() => setOther((o) => (o.key === k ? { ...o, loading: false, error: true } : o)));
   };
@@ -110,30 +118,59 @@ export default function ComplexTradePanel({
   }, [deal, currentType, otherKey]);
 
   const isOwn = deal === currentType;
-  const rows = isOwn ? aptHistory : (other.key === otherKey ? other.rows : []);
+  const baseRows = isOwn ? aptHistory : (other.key === otherKey ? other.rows : []);
   const loading = isOwn ? aptHistoryLoading : other.loading || other.key !== otherKey;
-  const fullRange = isOwn ? aptHistoryFullRange : other.full;
   const mode = deal === 'trade' ? 'trade' : rentKind;
 
-  // v246: 3년보다 긴 기간을 고르면 그때 20년치를 받는다(지도 유형이면 page.jsx, 다른 유형이면 여기서)
-  const needFull = years === 0 || years > 3;
-  const fullAskedRef = useRef(new Set()); // 실패해도 같은 단지·유형은 한 번만 다시 받는다(무한 재시도 방지)
+  const first = deal === 'rent' ? '201101' : FIRST_YM;
+  const from = range.start < first ? first : range.start;
+  const to = range.end < first ? first : range.end;
+  // 처음 받은 것(최근 3년) 앞의 기록은 고른 시작 달까지만 나눠 받는다. 받은 것은 단지를 바꿀 때까지 둔다
+  const baseFrom = ymAdd(now, isOwn && aptHistoryFullRange ? -239 : -35);
+  const more = older[otherKey];
+  const haveFrom = more ? more.from : baseFrom;
+  const ready = !loading && !(!isOwn && other.error);
   useEffect(() => {
-    if (!needFull || fullRange || loading || !rows) return;
-    const k = `${aptKey}|${deal}`;
-    if (fullAskedRef.current.has(k)) return;
-    if (isOwn) { fullAskedRef.current.add(k); loadFullAptHistory(); } else if (other.key === otherKey) { fullAskedRef.current.add(k); fetchOther(239); }
+    const ep = deal === 'rent' ? rentEndpoint : tradeEndpoint;
+    const parts = ready && ep ? planBack(haveFrom, from) : [];
+    if (!parts.length) { setOlderRun(null); return undefined; }
+    const ctl = new AbortController(); const k = otherKey;
+    const { regionCode, apt, dong } = selectedApt;
+    (async () => {
+      for (let i = 0; i < parts.length; i += 1) {
+        setOlderRun({ k, done: i, total: parts.length });
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          const res = await fetch(`${ep}?codes=${regionCode}&start=${parts[i].start}&end=${parts[i].end}&apt=${encodeURIComponent(apt)}&dong=${encodeURIComponent(dong)}`, { signal: ctl.signal });
+          // eslint-disable-next-line no-await-in-loop
+          const json = await res.json();
+          if (!res.ok || !json?.data) throw new Error('http');
+          const got = complexRowsFromApi(json, regionCode, apt, dong); const miss = (json.failed || []).length;
+          if (ctl.signal.aborted) return;
+          setOlder((o) => ({ ...o, [k]: { from: parts[i].start, rows: [...(o[k]?.rows || []), ...got], miss: (o[k]?.miss || 0) + miss } }));
+        } catch (e) {
+          if (!ctl.signal.aborted) setOlderRun({ k, error: true });
+          return;
+        }
+      }
+      setOlderRun(null);
+    })();
+    return () => ctl.abort();
+    // haveFrom은 받는 동안 바뀌므로 일부러 뺐다(넣으면 한 번 받을 때마다 다시 시작)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needFull, fullRange, loading, deal, aptKey, other.key]);
-  const cutoff = (() => {
-    if (!years) return 0;
-    const d = new Date();
-    return (d.getFullYear() - years) * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-  })();
-  const periodLabel = years ? `최근 ${years}년` : '전체 기간';
+  }, [otherKey, from, ready, olderTry]);
+  const run = olderRun?.k === otherKey ? olderRun : null;
+  const rows = useMemo(() => (more ? [...baseRows, ...more.rows] : baseRows), [baseRows, more]);
+  const n = ymCount(from, to);
+  const quick = [[12, '1년'], [36, '3년'], [60, '5년'], [120, '10년'], [ymCount(first, now), '전체']];
+  const quickOn = to === now ? quick.find(([m]) => m === n) : null;
+  const dot = (ym) => `${ym.slice(0, 4)}.${ym.slice(4)}`;
+  const periodLabel = quickOn ? (quickOn[1] === '전체' ? '전체 기간' : `최근 ${quickOn[1]}`) : `${dot(from)}~${dot(to)}`;
+  const pickRange = (r) => { setRange(r); setLimit(FIRST); };
+  const inRange = (t) => { const d = Math.floor(dealDateNum(t) / 100); return d >= Number(from) && d <= Number(to); };
 
   const v = useMemo(() => {
-    const modeRows = rowsOfMode(rows, mode).filter((t) => priceOfDeal(t, mode) != null && (!cutoff || dealDateNum(t) >= cutoff));
+    const modeRows = rowsOfMode(rows, mode).filter((t) => priceOfDeal(t, mode) != null && inRange(t));
     const opts = pyeongOptions(modeRows);
     // v292: 평형별 한눈에 — 평형마다 최근 거래·최고가·건수(고른 기간 안, 이미 받은 거래로만)
     const byP = opts.length > 1 ? opts.map((o) => {
@@ -170,7 +207,8 @@ export default function ComplexTradePanel({
       avg: monthlyAverage(pRows, mode),
       max: unitRows.reduce((m, t) => (m == null || priceOfDeal(t, mode) > priceOfDeal(m, mode) ? t : m), null),
     };
-  }, [rows, mode, deal, pyeongSel, aptDongSel, floorSel, cutoff]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, mode, deal, pyeongSel, aptDongSel, floorSel, from, to]);
 
   const switchDeal = (d) => { if (d === deal) return; setDeal(d); setPyeongSel(null); setAptDongSel('all'); setFloorSel('all'); setLimit(FIRST); };
   const resetUnit = () => { setAptDongSel('all'); setFloorSel('all'); setLimit(FIRST); };
@@ -231,18 +269,28 @@ export default function ComplexTradePanel({
           <button key={k} type="button" data-rent-kind={k} onClick={() => { setRentKind(k); setLimit(FIRST); }} style={pill(rentKind === k)}>{l}</button>
         ))}
         <div data-trade-period="1" style={{ marginLeft: 'auto', display: 'flex', background: BLUE.softer, borderRadius: 999, padding: 2, boxShadow: `inset 0 0 0 1px ${BLUE.line}` }}>
-          {[[1, '1년'], [3, '3년'], [5, '5년'], [0, '전체']].map(([y, l]) => (
+          {quick.map(([m, l]) => (
             <button
-              key={y} type="button" data-period={y} onClick={() => { setYears(y); setLimit(FIRST); }}
+              key={l} type="button" data-period={l} onClick={() => pickRange({ start: ymAdd(now, -(m - 1)), end: now })}
               style={{
                 border: 'none', borderRadius: 999, padding: '4px 10px', fontSize: 11.5, cursor: 'pointer', whiteSpace: 'nowrap',
-                background: years === y ? BLUE.primary : 'transparent', color: years === y ? '#fff' : BLUE.sub, fontWeight: years === y ? 700 : 600,
+                background: quickOn?.[1] === l ? BLUE.primary : 'transparent', color: quickOn?.[1] === l ? '#fff' : BLUE.sub, fontWeight: quickOn?.[1] === l ? 700 : 600,
               }}
             >
               {l}
             </button>
           ))}
         </div>
+      </div>
+
+      <div style={{ marginBottom: 10 }}>
+        <RangeBar start={from} end={to} first={first} now={now} onChange={pickRange} />
+        {run && !run.error && <p data-older-loading="1" style={{ fontSize: 12, fontWeight: 700, color: BLUE.primary, margin: '4px 2px 0' }}>예전 기록을 불러오는 중이에요… {Math.round((run.done / run.total) * 100)}%</p>}
+        {(run?.error || (!run && more?.miss > 0)) && (
+          <p data-older-missing="1" style={{ fontSize: 12, color: '#B23A2E', margin: '4px 2px 0' }}>{run?.error ? '예전 기록을 다 받지 못했어요.' : `국토부에서 ${more.miss}개월 치를 못 받아 빠져 있어요.`}{' '}
+            <button type="button" onClick={() => { if (!run) setOlder((o) => ({ ...o, [otherKey]: undefined })); setOlderTry((x) => x + 1); }} style={pill(false)}>다시 받기</button>
+          </p>
+        )}
       </div>
 
       {/* 평형 — 한 줄로 옆으로 밀어 보기 */}
@@ -291,7 +339,7 @@ export default function ComplexTradePanel({
         {latest && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, marginBottom: 8 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={label}>최근 {kindName} · {pyeongLabel}{v.unitOn ? ` · ${[v.aptDong !== 'all' ? `${v.aptDong}동` : '', v.floor !== 'all' ? `${v.floor}층` : ''].filter(Boolean).join(' ')}` : ''}</div>
+              <div style={label}>{to === now ? '최근' : '이 기간 마지막'} {kindName} · {pyeongLabel}{v.unitOn ? ` · ${[v.aptDong !== 'all' ? `${v.aptDong}동` : '', v.floor !== 'all' ? `${v.floor}층` : ''].filter(Boolean).join(' ')}` : ''}</div>
               <div data-trade-latest="1" style={{ fontSize: 22, fontWeight: 800, color: BLUE.ink, letterSpacing: '-0.02em', lineHeight: 1.2 }}>{dealPriceText(latest, deal)}</div>
               <div style={{ fontSize: 11, color: BLUE.sub }}>{ymd(latest)} · {unitText(latest)}</div>
             </div>
@@ -310,7 +358,7 @@ export default function ComplexTradePanel({
           <p style={{ fontSize: 12, color: '#B23A2E', padding: '24px 0', textAlign: 'center', margin: 0 }}>실거래가를 불러오지 못했어요. 탭을 다시 눌러 주세요.</p>
         ) : v.pRows.length === 0 ? (
           <p style={{ fontSize: 12, color: BLUE.muted, padding: '28px 0', textAlign: 'center', margin: 0 }}>
-            {years ? `${periodLabel} 동안 ` : ''}이 조건의 {kindName} 거래가 없어요.
+            {`${periodLabel} 동안 `}이 조건의 {kindName} 거래가 없어요.
           </p>
         ) : (
           <div data-trade-chart="1" style={{ width: '100%', height: 190 }}>
@@ -341,8 +389,7 @@ export default function ComplexTradePanel({
         )}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 10.5, color: BLUE.muted, margin: '6px 2px 16px' }}>
-        <span>{periodLabel}{!years ? '(2006년~)' : ''} · 국토교통부 실거래가</span>
-        {needFull && !fullRange && loading && <span style={{ color: BLUE.primary, fontWeight: 700 }}>오래된 기록 불러오는 중…</span>}
+        <span>{periodLabel} · 국토교통부 실거래가</span>
       </div>
 
       {/* v298: 최근 일일 신고에 새로 공개된 거래 — 누르면 그 평형으로 */}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ymAdd, ymCount, ymList, fixRange, shiftRange, planLoads, collectTx, parseYm, moveKnob, nearKnob } from '../lib/period.js';
+import { ymAdd, ymCount, ymList, fixRange, shiftRange, planLoads, collectTx, parseYm, moveKnob, nearKnob, planBack } from '../lib/period.js';
 
 test('달 계산', () => {
   assert.equal(ymAdd('202601', -1), '202512'); assert.equal(ymAdd('202512', 1), '202601'); assert.equal(ymAdd('202612', -239), '200701');
@@ -39,4 +39,11 @@ test('막대 손잡이: 서로 넘어가지 않고, 빈 곳은 가까운 쪽이 
   assert.equal(nearKnob(r, '202003'), 'start'); assert.equal(nearKnob(r, '202011'), 'end');
   const one = { start: '202012', end: '202012' };
   assert.equal(nearKnob(one, '202001'), 'start'); assert.equal(nearKnob(one, '202105'), 'end');
+});
+test('앞선 기간만 나눠 받기: 가까운 달부터, 빈틈·겹침 없이', () => {
+  assert.deepEqual(planBack('202402', '202203'), [{ start: '202203', end: '202401' }]); // 23개월
+  assert.deepEqual(planBack('202402', '202101', 12), [{ start: '202302', end: '202401' }, { start: '202202', end: '202301' }, { start: '202102', end: '202201' }, { start: '202101', end: '202101' }]);
+  assert.deepEqual(planBack('202402', '202402'), []); assert.deepEqual(planBack('202402', '202501'), []);
+  const all = planBack('202402', '200601').flatMap((r) => ymList(r.start, r.end)); // 217개월
+  assert.equal(all.length, 217); assert.equal(new Set(all).size, 217);
 });

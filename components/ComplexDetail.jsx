@@ -1027,7 +1027,6 @@ export default function ComplexDetail({
                 aptHistory={aptHistory}
                 aptHistoryLoading={aptHistoryLoading}
                 aptHistoryFullRange={aptHistoryFullRange}
-                loadFullAptHistory={loadFullAptHistory}
                 isRent={isRent}
                 tradeEndpoint={tradeEndpoint}
                 rentEndpoint={rentEndpoint}

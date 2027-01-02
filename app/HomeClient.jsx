@@ -35,7 +35,8 @@ import ComplexSuggest from '../components/ComplexSuggest';
 import ComplexDetail from '../components/ComplexDetail';
 import MapTab from '../components/MapTab';
 import usePeriodData from '../components/usePeriodData';
-import { collectTx } from '../lib/period';
+import { collectTx, ymCount } from '../lib/period';
+import RangeBar from '../components/RangeBar';
 import CompareTab from '../components/CompareTab';
 import SubscriptionsTab from '../components/SubscriptionsTab';
 import AnalyticsTab from '../components/AnalyticsTab';
@@ -222,9 +223,6 @@ function ymShift(ym, delta) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-const currentYear = new Date().getFullYear();
-const YEAR_OPTIONS = Array.from({ length: currentYear - 2005 + 1 }, (_, i) => String(2005 + i)).reverse();
-const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 
 // v230: 평형·연식 조건 — 고른 지역의 거래(allTx)와 지도를 움직일 때 자동으로 불러온 주변 구 거래(browseTx)에 똑같이 쓴다.
 function passesSizeAge(t, unitSizeFilter, buildYearFilter, thisYear) {
@@ -870,6 +868,9 @@ export default function HomeClient() {
   };
 
   const fetchCacheRef = useRef({});
+  // v386: 한 번에 받을 수 있는 양(지역 × 개월 400, /api/trades와 같은 기준)을 조회 전에 알려 준다
+  const queryRegions = new Set(selected.flatMap((c) => expandRegionCode(c))).size;
+  const queryCalls = queryRegions * Math.max(0, ymCount(startYm, endYm));
 
   const handleFetch = async (codesOverride) => {
     const codesToUse = codesOverride || selected;
@@ -3857,41 +3858,9 @@ export default function HomeClient() {
               </div>
             ))}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: 11, color: PALETTE.textMuted, width: 28 }}>부터</span>
-              <select
-                value={startYm.slice(0, 4)}
-                onChange={(e) => setStartYm(`${e.target.value}${startYm.slice(4, 6)}`)}
-                style={{ ...styles.select, padding: '6px 4px', fontSize: 12, flex: 1 }}
-              >
-                {YEAR_OPTIONS.map((y) => <option key={y} value={y}>{y}년</option>)}
-              </select>
-              <select
-                value={startYm.slice(4, 6)}
-                onChange={(e) => setStartYm(`${startYm.slice(0, 4)}${e.target.value}`)}
-                style={{ ...styles.select, padding: '6px 4px', fontSize: 12, flex: 1 }}
-              >
-                {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{parseInt(m, 10)}월</option>)}
-              </select>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: 11, color: PALETTE.textMuted, width: 28 }}>까지</span>
-              <select
-                value={endYm.slice(0, 4)}
-                onChange={(e) => setEndYm(`${e.target.value}${endYm.slice(4, 6)}`)}
-                style={{ ...styles.select, padding: '6px 4px', fontSize: 12, flex: 1 }}
-              >
-                {YEAR_OPTIONS.map((y) => <option key={y} value={y}>{y}년</option>)}
-              </select>
-              <select
-                value={endYm.slice(4, 6)}
-                onChange={(e) => setEndYm(`${endYm.slice(0, 4)}${e.target.value}`)}
-                style={{ ...styles.select, padding: '6px 4px', fontSize: 12, flex: 1 }}
-              >
-                {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{parseInt(m, 10)}월</option>)}
-              </select>
-            </div>
+          <div data-query-period="1">
+            <RangeBar start={startYm} end={endYm} first={isRent ? '201101' : ymShift(ymNow(), -239)} now={ymNow()} onChange={(r) => { setStartYm(r.start); setEndYm(r.end); }} />
+            {queryCalls > 400 && <p data-query-toobig="1" style={{ fontSize: 11.5, color: '#B23A2E', margin: '6px 0 0', lineHeight: 1.5 }}>한 번에 받을 수 있는 양보다 많아요. 지금 지역은 {Math.max(1, Math.floor(400 / queryRegions))}개월까지 볼 수 있어요.</p>}
           </div>
         </div>
         )}
