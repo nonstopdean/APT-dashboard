@@ -9,6 +9,7 @@ import { AUCTION_KEY, MAX_AUCTIONS, KINDS, CUTS, cleanAuction, cleanAuctions, pu
 import { lotOf } from '../lib/building';
 import OnbidComps from './OnbidComps';
 import BuildingCheck from './BuildingCheck';
+import CalendarButtons from './CalendarButtons';
 import RegionSearch from './RegionSearch';
 
 // v382: 경·공매 → 법원 경매. 법원 사이트에서 본 물건을 직접(또는 복사한 글로) 담아 관리한다. 서버로 보내지 않는다.
@@ -21,6 +22,10 @@ const day = (d) => `${Number(d.slice(4, 6))}월 ${Number(d.slice(6))}일`;
 const EMPTY = { no: '', item: '1', court: '', code: '', dong: '', jibun: '', kind: '다세대(빌라)', area: '', eval: '', min: '', date: '', fails: '', carry: '', cut: 30, share: false, memo: '' };
 const NAMES = { no: '사건번호', court: '법원', item: '물건번호', code: '지역', dong: '동', jibun: '지번', kind: '종류', area: '면적', eval: '감정가', min: '최저가', date: '매각기일', fails: '유찰 횟수', share: '지분 물건' };
 const read = () => { try { return cleanAuctions(JSON.parse(localStorage.getItem(AUCTION_KEY) || '[]'), CODES); } catch { return []; } };
+
+// 달력에 넣을 일정. 메모는 넣지 않는다
+const calOf = (h) => ({ uid: h.id, day: h.date, title: `경매 매각기일: ${[uniqueRegionLabel(h.code), h.dong, h.jibun].filter(Boolean).join(' ')}`,
+  note: [[h.court, h.no, h.item !== '1' && `물건 ${h.item}`].filter(Boolean).join(' '), h.min && `최저가 ${won(h.min)}`, h.eval && `감정가 ${won(h.eval)}`, '입찰 시각과 장소, 날짜가 바뀌었는지는 법원경매정보에서 확인하세요.'].filter(Boolean).join('\n') });
 
 export default function Auction({ styles }) {
   const [list, setList] = useState([]);
@@ -128,6 +133,7 @@ export default function Auction({ styles }) {
                   {h.min && <p style={{ ...small, margin: '0 0 6px' }}>입찰할 때 낼 보증금은 보통 최저가의 10%인 {won(Math.round(h.min / 10))}이에요. 다시 파는 물건은 더 높을 수 있어요.</p>}
                   {h.carry == null && <p style={{ ...small, color: '#B23A2E', margin: '0 0 6px' }}>떠안을 보증금을 아직 안 적었어요. 매각물건명세서를 보고 적어 주세요.</p>}
                   {h.memo && <p style={{ ...small, margin: '0 0 6px', color: PALETTE.textPrimary, overflowWrap: 'anywhere' }}>📝 {h.memo}</p>}
+                  {left != null && left >= 0 && <CalendarButtons event={calOf(h)} chip={chip} what="매각기일" />}
                   <div style={row}>
                     <button type="button" data-auction-edit="1" onClick={() => edit(h)} style={chip(true)}>고치기</button>
                     <button type="button" onClick={async () => { setMsg((await copyText(h.no)) ? '' : '복사하지 못했어요.'); }} style={chip(false)}>사건번호 복사</button>

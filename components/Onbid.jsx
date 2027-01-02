@@ -10,6 +10,7 @@ import { USES, pickOnbid, codesOf, OPEN_KEY } from '../lib/onbid';
 import { STAR_KEY, MAX_STARS, cleanStars, toggleStar, starStatus, sortStars } from '../lib/onbid-stars';
 import OnbidComps from './OnbidComps';
 import BuildingCheck from './BuildingCheck';
+import CalendarButtons from './CalendarButtons';
 
 // v370: 시장분석 → 공매 물건. 자료는 /api/onbid(온비드, 지금 입찰 중·예정인 매각 물건).
 const LAST = 'apt-dashboard-onbid-sido';
@@ -26,6 +27,9 @@ const readStars = () => { try { return cleanStars(JSON.parse(localStorage.getIte
 const leftText = (n) => (n === 0 ? '오늘 마감' : `마감 ${n}일 전`);
 const STATE = { wait: '지금 값 확인 중…', error: '지금 값을 받지 못했어요. 아래는 저장할 때 본 내용이에요.', gone: '온비드 목록에서 빠졌어요. 팔렸거나 취소됐거나 새 공고로 바뀌었을 수 있어요. 아래는 저장할 때 본 내용이에요.', ended: '알려진 입찰이 모두 끝났어요. 결과는 온비드에서 확인하세요.', direct: '지금 바로 계약할 수 있어요(수의계약)', tbd: '다음 입찰 일정이 아직 없어요' };
 const m2 = (v) => (v ? `${Math.round(v * 10) / 10}㎡` : '');
+
+const calOf = (x) => ({ uid: `${x.id}-${x.to}`, end: x.to, title: `공매 입찰 마감: ${(x.name || [x.sgg, x.dong, x.jibun].join(' ')).slice(0, 80)}`,
+  note: [`물건번호 ${x.id}`, x.min != null && `최저가 ${won(x.min)}`, x.eval != null && `감정가 ${won(x.eval)}`, '날짜와 값이 바뀌었는지는 온비드에서 확인하세요.', x.url].filter(Boolean).join('\n') });
 
 export default function Onbid({ styles }) {
   const [sido, setSido] = useState('');
@@ -109,6 +113,7 @@ export default function Onbid({ styles }) {
             <OnbidComps x={x} />
             {x.later.length > 0 && !x.direct && <p style={{ ...small, margin: '0 0 8px' }}><b>이번에 안 팔리면</b> {x.later.map((l) => `${time(l.to).split(' ')[0]} ${won(l.min)}`).join(' → ')}</p>}
             <p style={{ ...small, margin: '0 0 8px' }}>{[x.org && `맡은 곳 ${x.org}`, x.due && `배분요구 마감 ${x.due}`].filter(Boolean).join(' · ')}</p>
+            {!x.direct && x.to > kst() && !['gone', 'error', 'ended'].includes(info?.state) && <CalendarButtons event={calOf(x)} chip={chip} what="입찰 마감" />}
             <div style={row}>
               {x.url && <a href={x.url} target="_blank" rel="noreferrer" style={{ ...chip(true), textDecoration: 'none' }}>온비드에서 보기 ↗</a>}
               {x.code && x.dong && x.jibun && <button type="button" data-onbid-lot="1" onClick={() => setLot({ code: x.code, pick: { dong: x.dong, jibun: x.jibun, n: x.id } })} style={chip(false)}>🏗️ 정비구역·건물 확인</button>}

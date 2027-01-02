@@ -56,6 +56,7 @@ export default function DailyLocal({ scope, onPickRegion, setSelectedApt, styles
             <p data-daily-local-summary="1" style={p}>{md(d.date)} 새로 공개된 {scope.label} 아파트 매매 신고는 <b>{d.total.toLocaleString('ko-KR')}건</b>이에요.
               {d.trades[0] && <> 중간값은 <b>{fmtWon(median(d.trades.map((t) => t.p)))}</b>이고, 가장 비싼 거래는 <b>{!one && `${labelFor(d.trades[0].c)} `}{d.trades[0].a}</b> 전용 {Math.round(d.trades[0].ar)}㎡ <b>{fmtWon(d.trades[0].p)}</b>이에요.</>}
             </p>
+            {d.total === 0 && !d.missing.length && <p data-daily-local-zero="1" style={{ ...mute, fontSize: 12.5 }}>새로 공개된 거래가 없는 날이에요. 주말과 공휴일 다음 날에는 이럴 수 있어요.</p>}
             {d.rent && <p data-daily-local-rent={d.rent.have} style={{ ...p, marginTop: 6 }}>{d.rent.have === 0
               ? '전월세 신고는 아직이에요. 매매를 다 받은 뒤 낮 동안 채워져요.'
               : <>전월세 신고는 <b>{d.rent.n.toLocaleString('ko-KR')}건</b>(전세 {d.rent.jeonse.toLocaleString('ko-KR')} · 월세 {(d.rent.n - d.rent.jeonse).toLocaleString('ko-KR')})이에요.{d.rent.medianJeonse != null && <> 전세 보증금 중간값은 <b>{fmtWon(d.rent.medianJeonse)}</b>이에요.</>}{d.rent.have < d.scope.n && ` ${d.scope.n - d.rent.have}곳은 아직 빠졌어요.`}</>}</p>}

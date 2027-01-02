@@ -1,12 +1,12 @@
 'use client';
 
 import { withNewName } from '../lib/region-rename';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PALETTE } from '../lib/ui-helpers';
-import { REGION_GROUPS, SIDO_AGGREGATES } from '../lib/regions';
-import { searchRegions } from '../lib/region-search';
+import { REGION_GROUPS, uniqueRegionLabel } from '../lib/regions';
 import { fmtEok, fmtMan, fmtYm } from '../lib/region-brief';
 import HouseTrades from './HouseTrades';
+import RegionSearch from './RegionSearch';
 
 // v316: 시장분석 "지역 리포트" — 지역 하나를 고르면 /api/region-brief(부동산원 주간·월간, 국토부 실거래 12개월,
 // 일일 신고, 규제, 재개발 진행)를 한 장의 보고서로 보여준다. 최근 본 지역은 localStorage apt-dashboard-brief-recent.
@@ -15,7 +15,7 @@ const LS_KEY = 'apt-dashboard-brief-recent';
 const DEFAULT_CHIPS = [
   { code: '41131', label: '성남 수정구' }, { code: '41133', label: '성남 중원구' }, { code: '41135', label: '성남 분당구' },
   { code: '41597', label: '화성 동탄구' }, { code: '11710', label: '서울 송파구' }, { code: '41210', label: '광명시' },
-  { code: '26440', label: '부산 강서구' },
+  { code: '26440', label: '부산 강서구' }, { code: '26350', label: '부산 해운대구' }, { code: '27260', label: '대구 수성구' },
 ];
 const GRADE_COLOR = { 공식: '#0F766E', 언론: '#1D4ED8', 중개사: '#B45309' };
 const color = (v) => (v > 0 ? PALETTE.up : v < 0 ? PALETTE.down : PALETTE.textMuted);
@@ -88,18 +88,21 @@ function ZoneCard({ z, stages }) {
 }
 
 export default function RegionBrief({ styles }) {
-  const [code, setCode] = useState('41131');
-  const [query, setQuery] = useState('');
+  const [code, setCode] = useState(''); // 마지막에 본 지역(없으면 수정구). 저장값을 읽은 뒤 정한다
+  const [sido, setSido] = useState('');
   const [recent, setRecent] = useState([]);
   const [state, setState] = useState({ loading: true, d: null, error: null });
 
   useEffect(() => {
-    try { const r = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); if (Array.isArray(r)) setRecent(r.filter((x) => x && /^\d{5}$/.test(x.code)).slice(0, 8)); } catch { /* 없음 */ }
+    let first = '41131';
+    try { const r = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); if (Array.isArray(r)) { const ok = r.filter((x) => x && /^\d{5}$/.test(x.code)).slice(0, 8); setRecent(ok); first = ok[0]?.code || first; } } catch { /* 없음 */ }
     // v318: 후보 비교 표에서 지역 이름을 누르고 넘어온 경우 그 지역으로
-    try { const o = sessionStorage.getItem('apt-dashboard-brief-open'); if (o && /^\d{5}$/.test(o)) { sessionStorage.removeItem('apt-dashboard-brief-open'); setCode(o); } } catch { /* 없음 */ }
+    try { const o = sessionStorage.getItem('apt-dashboard-brief-open'); if (o && /^\d{5}$/.test(o)) { sessionStorage.removeItem('apt-dashboard-brief-open'); first = o; } } catch { /* 없음 */ }
+    setCode(first);
   }, []);
 
   useEffect(() => {
+    if (!code) return undefined;
     let dead = false;
     setState({ loading: true, d: null, error: null });
     fetch(`/api/region-brief?code=${code}`)
@@ -109,9 +112,9 @@ export default function RegionBrief({ styles }) {
     return () => { dead = true; };
   }, [code]);
 
-  const hits = useMemo(() => searchRegions(REGION_GROUPS, SIDO_AGGREGATES, query, 8), [query]);
+  const group = REGION_GROUPS.find((g) => g.sido === sido);
   const pick = (c, label) => {
-    setCode(c); setQuery('');
+    setCode(c);
     const next = [{ code: c, label }, ...recent.filter((x) => x.code !== c)].slice(0, 8);
     setRecent(next);
     try { localStorage.setItem(LS_KEY, JSON.stringify(next)); } catch { /* 저장 못 함 */ }
@@ -127,16 +130,21 @@ export default function RegionBrief({ styles }) {
   return (
     <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }} data-region-brief="1">
       <div style={styles.card} className="ui-card">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="지역 찾기 (예: 수정구, 송파, 동탄, 광명)" data-brief-search="1"
-          style={{ ...styles.select, width: '100%', maxWidth: 380, fontSize: 13, boxSizing: 'border-box' }} />
-        {hits.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-            {hits.map((h) => (
-              <button key={h.code} type="button" onClick={() => pick(h.code, h.label)} data-brief-hit={h.code}
-                style={{ border: `1px solid ${PALETTE.accent}`, background: PALETTE.accentSoft, borderRadius: 999, padding: '5px 10px', fontSize: 12, cursor: 'pointer' }}>{h.label}</button>
-            ))}
-          </div>
-        )}
+        <h2 style={{ ...styles.sectionTitle, marginBottom: 4 }}>📋 어느 지역을 볼까요?</h2>
+        <p style={{ fontSize: 12, color: PALETTE.textMuted, margin: '0 0 10px' }}>전국 시·군·구를 이름으로 찾거나 목록에서 고르세요.</p>
+        <RegionSearch styles={styles} onPick={(h) => pick(h.code, h.label)} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }} className="no-print">
+          <select aria-label="시·도" data-brief-sido="1" value={sido} onChange={(e) => setSido(e.target.value)} style={{ ...styles.select, width: 'auto', fontSize: 13 }}>
+            <option value="">시·도 고르기</option>
+            {REGION_GROUPS.map((g) => <option key={g.sido} value={g.sido}>{g.sido}</option>)}
+          </select>
+          {group && (
+            <select aria-label="시·군·구" data-brief-sgg="1" value={group.items.some((r) => r.code === code) ? code : ''} onChange={(e) => e.target.value && pick(e.target.value, uniqueRegionLabel(e.target.value))} style={{ ...styles.select, width: 'auto', maxWidth: '100%', fontSize: 13 }}>
+              <option value="">시·군·구 고르기</option>
+              {group.items.map((r) => <option key={r.code} value={r.code}>{withNewName(r.code, r.name)}</option>)}
+            </select>
+          )}
+        </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
           {chips.map((c) => (
             <button key={c.code} type="button" onClick={() => pick(c.code, c.label)} data-brief-chip={c.code}
