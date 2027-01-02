@@ -136,15 +136,21 @@ export default function ComplexTradePanel({
     if (!parts.length) { setOlderRun(null); return undefined; }
     const ctl = new AbortController(); const k = otherKey;
     const { regionCode, apt, dong } = selectedApt;
+    const get = async (r) => {
+      const res = await fetch(`${ep}?codes=${regionCode}&start=${r.start}&end=${r.end}&apt=${encodeURIComponent(apt)}&dong=${encodeURIComponent(dong)}`, { signal: ctl.signal });
+      const json = await res.json();
+      if (!res.ok || !json?.data) throw new Error('http');
+      return json;
+    };
     (async () => {
       for (let i = 0; i < parts.length; i += 1) {
         setOlderRun({ k, done: i, total: parts.length });
         try {
+          // 국토부 초당 한도로 빠진 달이 있으면 2초 쉬고 그 구간만 한 번 더(이미 받은 달은 서버 저장분이라 빠르다)
           // eslint-disable-next-line no-await-in-loop
-          const res = await fetch(`${ep}?codes=${regionCode}&start=${parts[i].start}&end=${parts[i].end}&apt=${encodeURIComponent(apt)}&dong=${encodeURIComponent(dong)}`, { signal: ctl.signal });
+          let json = await get(parts[i]);
           // eslint-disable-next-line no-await-in-loop
-          const json = await res.json();
-          if (!res.ok || !json?.data) throw new Error('http');
+          if (json.failed?.length) { await new Promise((r) => { setTimeout(r, 2000); }); if (ctl.signal.aborted) return; const again = await get(parts[i]).catch(() => null); if (again && (again.failed || []).length < json.failed.length) json = again; }
           const got = complexRowsFromApi(json, regionCode, apt, dong); const miss = (json.failed || []).length;
           if (ctl.signal.aborted) return;
           setOlder((o) => ({ ...o, [k]: { from: parts[i].start, rows: [...(o[k]?.rows || []), ...got], miss: (o[k]?.miss || 0) + miss } }));
@@ -285,7 +291,7 @@ export default function ComplexTradePanel({
 
       <div style={{ marginBottom: 10 }}>
         <RangeBar start={from} end={to} first={first} now={now} onChange={pickRange} />
-        {run && !run.error && <p data-older-loading="1" style={{ fontSize: 12, fontWeight: 700, color: BLUE.primary, margin: '4px 2px 0' }}>예전 기록을 불러오는 중이에요… {Math.round((run.done / run.total) * 100)}%</p>}
+        {run && !run.error && <p data-older-loading="1" style={{ fontSize: 12, fontWeight: 700, color: BLUE.primary, margin: '4px 2px 0' }}>예전 기록을 불러오는 중이에요… {Math.round((run.done / run.total) * 100)}% (처음 보는 지역은 1분쯤 걸릴 수 있어요)</p>}
         {(run?.error || (!run && more?.miss > 0)) && (
           <p data-older-missing="1" style={{ fontSize: 12, color: '#B23A2E', margin: '4px 2px 0' }}>{run?.error ? '예전 기록을 다 받지 못했어요.' : `국토부에서 ${more.miss}개월 치를 못 받아 빠져 있어요.`}{' '}
             <button type="button" onClick={() => { if (!run) setOlder((o) => ({ ...o, [otherKey]: undefined })); setOlderTry((x) => x + 1); }} style={pill(false)}>다시 받기</button>
