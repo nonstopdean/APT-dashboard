@@ -849,6 +849,7 @@ export default function NaverChoropleth({
 
       applyAllStyles();
       updateLayerVisibility();
+      if (zoomTierRef.current === 'near') scheduleMarkerSync(40); // v389: 나중에 모양을 받아 다시 그리면 지운 핀도 다시 놓는다
     }
 
     if (window.naver && window.naver.maps) {

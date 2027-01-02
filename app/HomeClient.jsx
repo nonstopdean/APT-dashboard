@@ -20,6 +20,7 @@ import { parseSearchQuery } from '../lib/search-parse';
 import { buildDaily, latestDate, localToLoad, fetchDailyWeek, isCapitalCode } from '../lib/daily-map';
 import { complexIdentity } from '../lib/complex-name';
 import { normalizeComplexName, findKaptMatch } from '../lib/complex-match';
+import GEO_SGG from '../lib/geo-sgg.json';
 import { buildChangeIndex, changeNote, lastCompleteYm } from '../lib/market-change';
 import MapSearchPanel from '../components/MapSearchPanel';
 import { combineSignals, signalNote } from '../lib/market-signal';
@@ -290,6 +291,50 @@ function sortComplexRows(list, complexSort) {
   return list.sort((a, b) => a.unitPrice - b.unitPrice);
 }
 
+// lib/geo-dong.json { 시·도: { 구 이름: [[동, 위도, 경도]] } } → { '지역코드|동': { lat, lng } }. 세종은 구 이름이 비어 있다.
+function dongCentersOf(geo) {
+  const out = {};
+  Object.entries(geo).forEach(([sido, gus]) => {
+    const group = REGION_GROUPS.find((g) => g.sido === (SIDO_NAME_ALIAS[sido] || sido));
+    Object.entries(gus).forEach(([gu, dongs]) => {
+      const code = gu ? group?.items.find((it) => it.name === gu)?.code : group?.items[0]?.code;
+      if (code) dongs.forEach(([dong, lat, lng]) => { out[`${code}|${normalizeDongName(dong)}`] = { lat, lng }; });
+    });
+  });
+  return out;
+}
+
+// 경계 자료(2018 통계청)의 시·군·구 이름·코드 → 우리 지역 코드들.
+// 이름 -> 코드 조회를 시/도별로 나눠서, 같은 이름의 구(중구/서구/남구 등)가 다른 도시에 있어도 헷갈리지 않게 한다.
+function codesOfSgg(name, code) {
+  const featureName = name;
+  const kostatCode = code || '';
+  const rawSidoName = KOSTAT_SIDO_CODE_TO_NAME[kostatCode.slice(0, 2)];
+  const sidoName = SIDO_NAME_ALIAS[rawSidoName] || rawSidoName;
+  const group = sidoName ? REGION_GROUPS.find((g) => g.sido === sidoName) : null;
+  const codes = [];
+  if (group) {
+    const exact = group.items.find((it) => it.name.trim() === featureName);
+    if (exact) {
+      codes.push(exact.code);
+    } else if (group.items.length === 1) {
+      // v232: 지역이 하나뿐인 시·도(세종)는 지도 이름("세종시")이 목록 이름("세종특별자치시")과 달라도 그 지역이다.
+      codes.push(group.items[0].code);
+    } else {
+      // 일부 구 지도 데이터는 상위 시 이름 없이 구 이름만 붙어 있다
+      // (예: "성남시 분당구"가 아니라 "분당구"). 그런 경우를 대비한 보조 매칭.
+      const suffixMatch = group.items.find((it) => it.name.trim().endsWith(` ${featureName}`));
+      if (suffixMatch) codes.push(suffixMatch.code);
+    }
+    // 이 지도 데이터는 2018년 기준이라, 그 이후 구로 나뉜 도시(예: 화성시 동탄구)는
+    // 지도엔 통합된 폴리곤 하나만 있다. 그런 하위 지역 코드도 같이 묶어둔다.
+    group.items
+      .filter((it) => it.name.trim().startsWith(`${featureName} `))
+      .forEach((it) => codes.push(it.code));
+  }
+  return codes;
+}
+
 export default function HomeClient() {
   const [dealType, setDealType] = useState('trade');
   const [unitSizeFilter, setUnitSizeFilter] = useState('all');
@@ -546,7 +591,7 @@ export default function HomeClient() {
 
   useEffect(() => {
     setPopulationRows([]);
-    if (!currentSidoShort) return undefined;
+    if (!currentSidoShort || viewMode === 'map') return undefined; // v389: 대시보드에서만 쓴다
     const cached = populationCacheRef.current[currentSidoShort];
     if (cached) {
       setPopulationRows(cached);
@@ -565,7 +610,7 @@ export default function HomeClient() {
       .catch(() => {})
       .finally(() => { if (!cancelled) setPopulationLoading(false); });
     return () => { cancelled = true; };
-  }, [currentSidoShort]);
+  }, [currentSidoShort, viewMode === 'map']); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [migrationRows, setMigrationRows] = useState([]);
   const [migrationLoading, setMigrationLoading] = useState(false);
@@ -573,7 +618,7 @@ export default function HomeClient() {
 
   useEffect(() => {
     setMigrationRows([]);
-    if (!currentSidoShort) return undefined;
+    if (!currentSidoShort || viewMode === 'map') return undefined;
     const cached = migrationCacheRef.current[currentSidoShort];
     if (cached) {
       setMigrationRows(cached);
@@ -592,7 +637,7 @@ export default function HomeClient() {
       .catch(() => {})
       .finally(() => { if (!cancelled) setMigrationLoading(false); });
     return () => { cancelled = true; };
-  }, [currentSidoShort]);
+  }, [currentSidoShort, viewMode === 'map']); // eslint-disable-line react-hooks/exhaustive-deps
 
   const aptListCacheRef = useRef({}); // regionCode -> [{kaptCode, kaptName}]
 
@@ -661,50 +706,11 @@ export default function HomeClient() {
   }, [selectedApt]);
 
 
+  // v389: 핀·이동·주변 구 불러오기에는 시·군·구의 가운데 점과 범위만 있으면 된다 → 미리 계산해 둔 lib/geo-sgg.json으로 지도를 바로 연다.
+  // 경계 모양(0.55MB)은 색칠을 켤 때(wantShapes)만 받는다. 순서는 경계 자료와 같다.
   useEffect(() => {
-    if (viewMode !== 'map' || mapFeatures) return undefined;
-    let cancelled = false;
-    fetch('https://cdn.jsdelivr.net/gh/southkorea/southkorea-maps@master/kostat/2018/json/skorea-municipalities-2018-topo-simple.json')
-      .then((r) => r.json())
-      .then((topology) => {
-        if (cancelled) return;
-        const key = Object.keys(topology.objects)[0];
-        const geo = topojson.feature(topology, topology.objects[key]);
-
-        // 이름 -> 코드 조회를 시/도별로 나눠서, 같은 이름의 구(중구/서구/남구 등)가 다른
-        // 도시에 있어도 헷갈리지 않게 한다.
-        const matched = geo.features.map((f) => {
-          const featureName = (f.properties.name || '').trim();
-          const kostatCode = f.properties.code || '';
-          const rawSidoName = KOSTAT_SIDO_CODE_TO_NAME[kostatCode.slice(0, 2)];
-          const sidoName = SIDO_NAME_ALIAS[rawSidoName] || rawSidoName;
-          const group = sidoName ? REGION_GROUPS.find((g) => g.sido === sidoName) : null;
-          const codes = [];
-          if (group) {
-            const exact = group.items.find((it) => it.name.trim() === featureName);
-            if (exact) {
-              codes.push(exact.code);
-            } else if (group.items.length === 1) {
-              // v232: 지역이 하나뿐인 시·도(세종)는 지도 이름("세종시")이 목록 이름("세종특별자치시")과 달라도 그 지역이다.
-              codes.push(group.items[0].code);
-            } else {
-              // 일부 구 지도 데이터는 상위 시 이름 없이 구 이름만 붙어 있다
-              // (예: "성남시 분당구"가 아니라 "분당구"). 그런 경우를 대비한 보조 매칭.
-              const suffixMatch = group.items.find((it) => it.name.trim().endsWith(` ${featureName}`));
-              if (suffixMatch) codes.push(suffixMatch.code);
-            }
-            // 이 지도 데이터는 2018년 기준이라, 그 이후 구로 나뉜 도시(예: 화성시 동탄구)는
-            // 지도엔 통합된 폴리곤 하나만 있다. 그런 하위 지역 코드도 같이 묶어둔다.
-            group.items
-              .filter((it) => it.name.trim().startsWith(`${featureName} `))
-              .forEach((it) => codes.push(it.code));
-          }
-          return { feature: f, name: featureName, codes };
-        });
-        setMapFeatures(matched);
-      })
-      .catch(() => { if (!cancelled) setMapError('지도 데이터를 불러오지 못했습니다.'); });
-    return () => { cancelled = true; };
+    if (viewMode !== 'map' || mapFeatures) return;
+    setMapFeatures(GEO_SGG.map(([name, code, lat, lng, ...box]) => ({ feature: null, name, codes: codesOfSgg(name, code), center: { lat, lng }, box })));
   }, [viewMode, mapFeatures]);
 
   useEffect(() => {
@@ -1813,20 +1819,14 @@ export default function HomeClient() {
 
   const [dongRawFeatures, setDongRawFeatures] = useState([]);
 
-  // "동" 경계 도형의 중심점을 좌표로 재사용한다 — 이미 "동" 색칠 기능을 위해 받아둔 데이터라서,
-  // 단지 하나하나를 카카오에 검색하지 않고도 즉시 대략적인 위치를 알 수 있다(동 단위 정밀도).
-  const dongCentroids = useMemo(() => {
-    const out = {};
-    dongRawFeatures.forEach((f) => {
-      const geom = f.feature?.geometry;
-      const ring = geom?.type === 'Polygon' ? geom.coordinates?.[0] : geom?.coordinates?.[0]?.[0];
-      if (!ring?.length) return;
-      let sx = 0; let sy = 0;
-      ring.forEach(([lng, lat]) => { sx += lng; sy += lat; });
-      out[`${f.regionCode}|${normalizeDongName(f.name)}`] = { lat: sy / ring.length, lng: sx / ring.length };
-    });
-    return out;
-  }, [dongRawFeatures]);
+  // 동(행정동) 가운데 점 — 단지를 하나하나 검색하지 않고도 대략적인 위치를 바로 안다.
+  // v389: 예전엔 동 경계 모양(서울 0.9MB, 경기 3.8MB)을 시·도마다 받아 여기서 계산했다. 같은 식으로 미리 계산한 전국 값
+  // (lib/geo-dong.json, 압축 46KB)을 지도를 열 때 한 번 받는다. 모양은 동 색칠을 켤 때만 받는다(dongRawFeatures).
+  const [dongCentroids, setDongCentroids] = useState({});
+  useEffect(() => {
+    if (viewMode !== 'map') return;
+    import('../lib/geo-dong.json').then((m) => setDongCentroids((prev) => (Object.keys(prev).length ? prev : dongCentersOf(m.default || m)))).catch(() => {});
+  }, [viewMode]);
 
   // 법정동/행정동 이름이 안 맞을 때(예: 광안동 ↔ 광안4동), 매번 dongCentroids 전체를 훑지 않고
   // "root(숫자 뗀 동 이름)" 기준으로 미리 인덱스를 만들어 O(1)로 찾는다.
@@ -3278,18 +3278,7 @@ export default function HomeClient() {
   const codeToLatLng = useMemo(() => {
     if (!mapFeatures) return {};
     const map = {};
-    mapFeatures.forEach((f) => {
-      const geomType = f.feature.geometry.type;
-      const ring = geomType === 'Polygon'
-        ? f.feature.geometry.coordinates[0]
-        : f.feature.geometry.coordinates[0][0];
-      let sx = 0;
-      let sy = 0;
-      ring.forEach(([x, y]) => { sx += x; sy += y; });
-      const lat = sy / ring.length;
-      const lng = sx / ring.length;
-      (f.codes || []).forEach((c) => { map[c] = { lat, lng }; });
-    });
+    mapFeatures.forEach((f) => { f.codes.forEach((c) => { map[c] = f.center; }); });
     return map;
   }, [mapFeatures]);
 
@@ -3383,6 +3372,22 @@ export default function HomeClient() {
     try { window.localStorage.setItem('apt-dashboard-market-layer', v ? '0' : '1'); } catch (e) { /* 무시 */ }
     return !v;
   });
+  // v389: 경계 모양이 필요한 때 — 시세·색칠을 켰거나 카카오 대체 지도(모양으로 지역을 고른다)일 때만
+  const wantShapes = marketLayerOn || mapColorMode !== 'price' || !process.env.NEXT_PUBLIC_NAVER_MAP_KEY_ID
+    || (typeof window !== 'undefined' && /[?&]map=kakao/.test(window.location.search));
+  useEffect(() => {
+    if (viewMode !== 'map' || !wantShapes || !mapFeatures || mapFeatures[0]?.feature) return undefined;
+    let cancelled = false;
+    fetch('https://cdn.jsdelivr.net/gh/southkorea/southkorea-maps@master/kostat/2018/json/skorea-municipalities-2018-topo-simple.json')
+      .then((r) => r.json())
+      .then((topology) => {
+        if (cancelled) return;
+        const geo = topojson.feature(topology, topology.objects[Object.keys(topology.objects)[0]]);
+        setMapFeatures((prev) => prev.map((f, i) => ({ ...f, feature: geo.features[i] || null })));
+      })
+      .catch(() => {}); // 색칠만 안 보이고 지도·핀은 그대로 쓸 수 있다
+    return () => { cancelled = true; };
+  }, [viewMode, mapFeatures, wantShapes]);
   const areaBubbles = useMemo(() => (marketLayerOn ? {
     sido: sidoBubbles(regionPrices?.items, codeToLatLng),
     sgg: sggBubbles(mapFeatures, regionPrices?.items, codeToLatLng),
@@ -3465,20 +3470,7 @@ export default function HomeClient() {
 
   // v203: 확대해서 보고 있는 화면에 걸친 구 중 선택 안 된 곳을 가까운 순으로 최대 4곳 자동으로 불러온다(지도 핀 전용).
   // 멀리서 볼 때는 불러오지 않고, 지도를 멈춘 뒤 0.6초 기다렸다 받는다. 받은 구는 최대 8곳까지 기억한다.
-  const featureBoxes = useMemo(() => (mapFeatures || []).map((f) => {
-    const box = { codes: f.codes || [], minLat: 90, maxLat: -90, minLng: 180, maxLng: -180 };
-    const walk = (c) => {
-      if (typeof c[0] === 'number') {
-        const [lng, lat] = c;
-        if (lat < box.minLat) box.minLat = lat;
-        if (lat > box.maxLat) box.maxLat = lat;
-        if (lng < box.minLng) box.minLng = lng;
-        if (lng > box.maxLng) box.maxLng = lng;
-      } else c.forEach(walk);
-    };
-    walk(f.feature?.geometry?.coordinates || []);
-    return box;
-  }), [mapFeatures]);
+  const featureBoxes = useMemo(() => (mapFeatures || []).map(({ codes, box: [minLat, maxLat, minLng, maxLng] }) => ({ codes, minLat, maxLat, minLng, maxLng })), [mapFeatures]);
   const browseKey = useMemo(() => {
     if (viewMode !== 'map' || mapZoomTier === 'far' || !mapViewportBounds) return '';
     if (!(dealType === 'trade' || dealType === 'rent') || propertyType === 'offi') return '';
@@ -3541,8 +3533,7 @@ export default function HomeClient() {
     // 확대를 많이 안 하면(구 단위로만 보고 있으면) "동" 데이터는 아예 필요 없으므로,
     // 실제로 확대했을 때만 받아온다 — 안 그러면 지역 선택할 때마다 큰 파일을 미리 받아와서 느려진다.
     // "동 색칠 끄기"가 켜져 있으면 아예 받아오지도 않는다.
-    // v206: 갭 순위 탭은 줌과 상관없이 단지마다 역 거리를 내야 해서(동 중심점 필요) 멀리 볼 때도 받는다.
-    if (!dongLayerOn || (mapZoomTier === 'far' && !gapListOn && listStation === 'all' && listSchool === 'all')) return undefined;
+    if (!wantShapes || !dongLayerOn || mapZoomTier === 'far') return undefined; // v389: 핀 위치는 dongCentroids가 따로 안다
     const neededSidos = new Set();
     selected.forEach((code) => {
       for (const g of REGION_GROUPS) {
@@ -3583,7 +3574,7 @@ export default function HomeClient() {
       setDongRawFeatures((prev) => [...prev, ...results.flat()]);
     }).catch(() => { toLoad.forEach((s) => loadedSidosRef.current.delete(s)); }); // 실패하면 다음에 다시 받게
     return undefined;
-  }, [selected, mapZoomTier, dongLayerOn, browseData, gapListOn, listStation, listSchool]);
+  }, [selected, mapZoomTier, dongLayerOn, browseData, wantShapes]);
 
   // 동별 가격/거래량 집계는 지도를 그릴 때마다 allTx를 반복 filter하지 않도록
   // 최초 1회 인덱스로 만들어둔다. 기존 O(동 수 × 거래건수) 구조를
@@ -3667,7 +3658,7 @@ export default function HomeClient() {
   const styles = {
     page: {
       background: PALETTE.bg, color: PALETTE.textPrimary,
-      fontFamily: "'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', system-ui, sans-serif",
+      fontFamily: "'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', system-ui, sans-serif",
       minHeight: '100vh',
     },
     sidebar: {
@@ -4383,7 +4374,8 @@ export default function HomeClient() {
       </div>
       )}
 
-      {viewMode !== 'compare' && viewMode !== 'subscriptions' && viewMode !== 'favorites' && viewMode !== 'analytics' && !MARKET_MODES.includes(viewMode) && (
+      {/* v389: 지도 탭에서도 대시보드 전체(차트 포함)를 지도 아래에 그리고 있었다 — 지도를 움직일 때마다 같이 다시 그려져 느렸다 */}
+      {viewMode !== 'map' && viewMode !== 'compare' && viewMode !== 'subscriptions' && viewMode !== 'favorites' && viewMode !== 'analytics' && !MARKET_MODES.includes(viewMode) && (
       <main style={styles.main} className="dash-main">
         <div>
           <h1 className="dash-title" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', margin: '0 0 4px' }}>
@@ -5151,6 +5143,7 @@ export default function HomeClient() {
           .portal-pill { padding: 7px 9px !important; }
           .pcd-root { bottom: calc(34vh + 16px) !important; } /* 목록 시트(34vh) 위로 올려 겹치지 않게 */
           /* 목록을 접으면(머리글만 약 50px) 타임머신·비교함도 아래로 내린다(v186) */
+          .hero-wrap:has(.map-complex-panel:not(.is-min)) [data-quick-tools] { display: none !important; } /* v389: 폰에서 목록을 열면 타임머신과 겹치던 왼쪽 도구는 잠시 숨김 */
           .hero-wrap:has(.map-complex-panel.is-min) .map-timeline,
           .hero-wrap:has(.map-complex-panel.is-min) .pcd-root { bottom: 82px !important; }
         }

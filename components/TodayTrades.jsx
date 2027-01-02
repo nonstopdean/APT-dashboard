@@ -115,7 +115,7 @@ export default function TodayTrades() {
   const submitCity = (e) => { e.preventDefault(); if (cityInput.trim()) { go({ city: cityInput.trim() }); setCityInput(''); } };
 
   return (
-    <div style={{ minHeight: '100vh', background: PALETTE.bg, fontFamily: 'Pretendard, -apple-system, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: PALETTE.bg, fontFamily: '"Pretendard Variable", Pretendard, -apple-system, sans-serif' }}>
       <div style={{ background: '#0F1E3D', color: '#fff', padding: '12px 16px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10 }}>
           <a href="/" style={{ color: '#60A5FA', fontWeight: 800, textDecoration: 'none' }}>도갱노노</a>

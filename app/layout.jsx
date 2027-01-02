@@ -24,7 +24,8 @@ export default function RootLayout({ children }) {
         <link
           rel="stylesheet"
           as="style"
-          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css"
+          // v389: 굵기마다 0.77MB인 전체 글꼴(다섯 굵기 3.8MB) 대신, 화면에 나온 글자 조각만 받는 판
+          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
         />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/icon-192.png" />
