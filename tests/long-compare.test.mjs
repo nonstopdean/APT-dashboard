@@ -246,3 +246,15 @@ test('entryYearReturns(v324): 그해 평균에 샀다면 마지막 해 평균까
   near(e.rows[1].cagr, 10);
   assert.deepEqual(entryYearReturns([{ year: '2020', avg: 100 }]).rows, []);
 });
+
+test('v388: 고른 기간이 24개월을 못 덮으면 거래량 변화율은 내지 않는다', () => {
+  const counts = new Map(bucketRange('202401', '202512', 'month').map((b, i) => [bucketStartYm(b), i < 12 ? 10 : 15])); // 앞 12개월 120건 → 뒤 12개월 180건
+  assert.equal(volumeTrend(counts, '202512', { startYm: '202401' }).changePct, 50);
+  const v = volumeTrend(counts, '202512', { startYm: '202402' }); // 한 달 모자람
+  assert.equal(v.changePct, null); assert.equal(v.short, true);
+});
+test('v388: 2023년 말 전에 끝나는 기간은 하락기 낙폭을 내지 않는다', () => {
+  const mk = (end) => bucketRange('202101', end, 'month').map((bucket, i) => ({ bucket, value: 1000 - i, n: 5 }));
+  assert.equal(downturnOf(mk('202212')).covered, false);
+  assert.equal(downturnOf(mk('202312')).covered, true);
+});

@@ -5,7 +5,7 @@ import { MAX_PAIRS, planLoads, ymList } from '../lib/period';
 // endpoint별로 받아 둔 달은 다시 받지 않는다. 지도에서는 active=false라 아무것도 받지 않는다.
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-export default function usePeriodData({ active, endpoint, codes, start, end }) {
+export default function usePeriodData({ active, endpoint, codes, start, end, max = MAX_PAIRS }) {
   const store = useRef({}); // endpoint → { `${코드}_${달}`: 거래[] }
   const [ver, setVer] = useState(0);
   const [prog, setProg] = useState(null); // { done, total }
@@ -15,7 +15,7 @@ export default function usePeriodData({ active, endpoint, codes, start, end }) {
   const codeSig = codes.join(',');
   const sig = `${endpoint}|${codeSig}|${start}|${end}`;
   const pairs = codes.length * months.length;
-  const tooBig = pairs > MAX_PAIRS;
+  const tooBig = pairs > max;
 
   useEffect(() => {
     if (!active || !endpoint || !codes.length || tooBig) { setProg(null); return undefined; }
@@ -59,5 +59,5 @@ export default function usePeriodData({ active, endpoint, codes, start, end }) {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const raw = useMemo(() => ({ ...(store.current[endpoint] || {}) }), [ver, sig]);
-  return { raw, months, prog, tooBig, maxMonths: codes.length ? Math.floor(MAX_PAIRS / codes.length) : 0, missing: failed.sig === sig ? failed.n : 0, retry: () => setAgain((n) => n + 1) };
+  return { raw, months, prog, tooBig, maxMonths: codes.length ? Math.floor(max / codes.length) : 0, missing: failed.sig === sig ? failed.n : 0, retry: () => setAgain((n) => n + 1) };
 }

@@ -9,6 +9,9 @@ import {
 } from '../lib/long-compare';
 import { lastCompleteYm } from '../lib/market-change';
 import { jeonseRatio } from '../lib/jeonse-ratio';
+import { FIRST_YM, ymCount } from '../lib/period';
+import RangeBar from './RangeBar';
+import usePeriodData from './usePeriodData';
 
 // 비교분석 탭의 "장기 시세 비교". 위에서 고른 비교 대상(A/B/C)을 화면 조회 기간과 상관없이
 // 1~10년치 실거래로 다시 받아, 같은 평형대끼리 평균 평당가 추이를 겹쳐 본다(호갱노노·아실의 과거 시세 비교).
@@ -17,93 +20,46 @@ const nowYm = () => {
   const d = new Date();
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
+const ymDot = (ym) => `${ym.slice(0, 4)}.${ym.slice(4)}`;
 const isSidoAggregate = (code) => /000$/.test(String(code || ''));
 
 export default function LongCompare({ items, isRent }) {
-  const [periodKey, setPeriodKey] = useState('3y');
+  const now = nowYm();
+  const [range, setRange] = useState(() => ({ start: ymShiftLC(now, -35), end: now }));
   const [areaKey, setAreaKey] = useState('mid');
-  const [rowsByCode, setRowsByCode] = useState({}); // `${endpoint}|${code}|${months}` -> rows
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [missByKey, setMissByKey] = useState({}); // v321: cacheKey -> Set('YYYYMM') 끝내 못 받은 달
   // v308: 전세가율용 최근 12개월 반대쪽 자료(매매 모드면 전월세, 전월세 모드면 매매). key -> rows
   const [otherRows, setOtherRows] = useState({});
   const otherInflight = useRef(new Set());
 
-  const period = LONG_PERIODS.find((p) => p.key === periodKey) || LONG_PERIODS[1];
-  const endYm = nowYm();
-  const startYm = ymShiftLC(endYm, -(period.months - 1));
-  const unit = period.months >= 60 ? 'quarter' : 'month';
+  // v388: 기간은 막대로 시작·끝 달을 고른다(분석기간과 같은 막대). 전월세는 2011년부터.
+  const first = isRent ? '201101' : FIRST_YM;
+  const startYm = range.start < first ? first : range.start;
+  const endYm = range.end < first ? first : range.end;
+  const nMonths = ymCount(startYm, endYm);
+  const quick = LONG_PERIODS.find((p) => endYm === now && p.months === nMonths);
+  const periodLabel = quick ? `최근 ${quick.label}` : `${ymDot(startYm)}~${ymDot(endYm)}`;
+  const unit = nMonths >= 60 ? 'quarter' : 'month';
   const endpoint = isRent ? '/api/rents' : '/api/trades';
   const valueOf = (r) => (isRent ? (r.isJeonse ? r.depositPerPyeong : null) : r.pricePerPyeong);
 
   const active = (items || []).filter((it) => it && it.label);
   const codeOf = (it) => (it.kind === 'region' ? it.code : it.regionCode);
   const codes = [...new Set(active.map(codeOf).filter((c) => c && !isSidoAggregate(c)))];
-  const cacheKey = (code) => `${endpoint}|${code}|${period.months}`;
-  const codesKey = codes.join(',');
-
-  useEffect(() => {
-    const missing = codes.filter((c) => !rowsByCode[cacheKey(c)]);
-    if (!missing.length) return undefined;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    // v321: 서버가 끝내 못 받은 달(json.failed)은 2초 뒤 그 구간만 한 번 더 받고, 그래도 못 받으면 "모름"으로 둔다
-    //       (예전엔 0건으로 섞여 거래량 변화·점수가 열 때마다 달라졌다: 송파구 74.7점 → 83.1점).
-    const take = (code, json, yms) => yms.flatMap((ym) => json?.data?.[`${code}_${ym}`] || []);
-    const failedOf = (code, json) => new Set((json?.failed || []).filter((k) => k.startsWith(`${code}_`)).map((k) => k.slice(code.length + 1)));
-    Promise.all(missing.map((code) => fetch(`${endpoint}?codes=${code}&start=${startYm}&end=${endYm}`)
-      .then((res) => res.json())
-      .then(async (json) => {
-        let miss = failedOf(code, json);
-        const rows = take(code, json, (json?.months || []).filter((ym) => !miss.has(ym)));
-        if (miss.size) {
-          const span = [...miss].sort();
-          try {
-            await new Promise((r) => { setTimeout(r, 2000); });
-            const j2 = await fetch(`${endpoint}?codes=${code}&start=${span[0]}&end=${span[span.length - 1]}`).then((res) => res.json());
-            const miss2 = failedOf(code, j2);
-            const got = span.filter((ym) => !miss2.has(ym) && (j2?.months || []).includes(ym));
-            rows.push(...take(code, j2, got));
-            miss = new Set(span.filter((ym) => !got.includes(ym)));
-          } catch (e) { /* 그대로 "모름" */ }
-        }
-        let msg = '';
-        if (miss.size) msg = `국토부 요청 한도로 ${miss.size}개월 자료를 받지 못했어요. 그 달은 0건이 아니라 '모름'으로 두고 계산해요(잠시 뒤 다시 열면 채워져요).`;
-        else if (json?.error && !Array.isArray(json?.failed)) msg = '일부 기간을 불러오지 못했어요';
-        return [code, rows, msg, miss];
-      })
-      .catch(() => [code, null, '불러오지 못했어요', null])))
-      .then((results) => {
-        if (cancelled) return;
-        setRowsByCode((prev) => {
-          const next = { ...prev };
-          results.forEach(([code, rows]) => { if (rows) next[cacheKey(code)] = rows; });
-          return next;
-        });
-        setMissByKey((prev) => {
-          const next = { ...prev };
-          results.forEach(([code, rows, , miss]) => { if (rows) next[cacheKey(code)] = miss && miss.size ? miss : null; });
-          return next;
-        });
-        const msg = results.map((r) => r[2]).find(Boolean);
-        if (msg) setError(msg);
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [codesKey, endpoint, period.months]);
+  // 없는 달만 3년씩 나눠 받고, 빠진 달은 한 번 더(usePeriodData). 끝내 못 받은 달은 0건이 아니라 "모름"(v321)
+  const data = usePeriodData({ active: codes.length > 0, endpoint, codes, start: startYm, end: endYm, max: 1000 });
+  const loading = !!data.prog;
+  const loadedOf = (code) => !loading && !data.tooBig && data.months.some((ym) => data.raw[`${code}_${ym}`]);
 
   // v308: 전세가율 = 최근 12개월 같은 평형대 전세 평당 보증금 평균 ÷ 매매 평당가 평균. 화면 기간이 몇 년이든 12개월만 따로 받는다.
   // 지역은 구 전체, 단지는 ?apt=&dong=(lib/api-filter.js)으로 그 단지만 받아 가볍게.
   const otherEndpoint = isRent ? '/api/trades' : '/api/rents';
-  const recentStart = ymShiftLC(endYm, -11);
-  const otherKeyOf = (it) => (it.kind === 'region' ? `${otherEndpoint}|${it.code}` : `${otherEndpoint}|${it.regionCode}|${it.dong}|${it.apt}`);
+  const fetchStart = ymShiftLC(endYm, -11);
+  const recentStart = fetchStart < startYm ? startYm : fetchStart;
+  const otherKeyOf = (it) => (it.kind === 'region' ? `${otherEndpoint}|${endYm}|${it.code}` : `${otherEndpoint}|${endYm}|${it.regionCode}|${it.dong}|${it.apt}`);
   const otherWanted = active.filter((it) => !isSidoAggregate(codeOf(it)) && codeOf(it));
   const otherWantedKey = otherWanted.map(otherKeyOf).join(',');
   useEffect(() => {
-    if (loading) return undefined; // 장기 자료를 먼저 받고 나서
+    if (loading || data.tooBig) return undefined; // 장기 자료를 먼저 받고 나서
     // 받는 중인 것은 다시 보내지 않는다(기간을 바꿔 loading이 바뀌어도 결과는 키별로 그대로 쓴다).
     const missing = otherWanted.filter((it) => !otherRows[otherKeyOf(it)] && !otherInflight.current.has(otherKeyOf(it)));
     if (!missing.length) return undefined;
@@ -111,7 +67,7 @@ export default function LongCompare({ items, isRent }) {
     Promise.all(missing.map((it) => {
       const code = codeOf(it);
       const q = it.kind === 'region' ? '' : `&apt=${encodeURIComponent(it.apt)}&dong=${encodeURIComponent(it.dong || '')}`;
-      return fetch(`${otherEndpoint}?codes=${code}&start=${recentStart}&end=${endYm}${q}`)
+      return fetch(`${otherEndpoint}?codes=${code}&start=${fetchStart}&end=${endYm}${q}`)
         .then((res) => res.json())
         .then((json) => [otherKeyOf(it), (json?.months || []).flatMap((ym) => json?.data?.[`${code}_${ym}`] || [])])
         .catch(() => [otherKeyOf(it), []]);
@@ -125,17 +81,21 @@ export default function LongCompare({ items, isRent }) {
     });
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [otherWantedKey, otherEndpoint, loading]);
-  const completeYm = String(lastCompleteYm());
+  }, [otherWantedKey, otherEndpoint, loading, data.tooBig]);
+  const lastDone = String(lastCompleteYm());
+  const completeYm = lastDone < endYm ? lastDone : endYm;
+  // 마지막 해에 12월까지 없으면 '일부만 있는 해'
+  const partYear = endYm.slice(4) === '12' && endYm < now ? '' : endYm.slice(0, 4);
 
   const seriesList = useMemo(() => active.map((it) => {
     const code = codeOf(it);
     if (isSidoAggregate(code)) return { label: it.label, unsupported: true, series: [], sum: summarizeLongSeries([]) };
-    const all = rowsByCode[cacheKey(code)] || [];
+    const loaded = loadedOf(code);
+    const all = loaded ? data.months.flatMap((ym) => data.raw[`${code}_${ym}`] || []) : [];
+    const miss = new Set(data.months.filter((ym) => !data.raw[`${code}_${ym}`]));
     const rows = it.kind === 'region' ? all : all.filter((r) => r.apt === it.apt && r.dong === it.dong);
     const series = buildLongSeries(rows, { startYm, endYm, unit, areaKey, valueOf, minN: it.kind === 'region' ? 10 : 1 });
     // v308 투자 지표: 거래량(같은 평형대 달별 건수), 전세가율(최근 12개월 같은 평형대)
-    const loaded = !!rowsByCode[cacheKey(code)];
     const counts = monthlyCounts(rows, { startYm, endYm, areaKey });
     const area = AREA_BUCKETS.find((a) => a.key === areaKey) || AREA_BUCKETS[0];
     const inArea = (r) => Number.isFinite(r.area) && area.test(r.area);
@@ -144,19 +104,19 @@ export default function LongCompare({ items, isRent }) {
     let jr = null;
     if (other && loaded) {
       const mine = rows.filter((r) => inArea(r) && recentYm(r));
-      const theirs = other.filter(inArea);
+      const theirs = other.filter((r) => inArea(r) && recentYm(r));
       jr = isRent ? jeonseRatio(theirs, mine) : jeonseRatio(mine, theirs);
     }
     const metrics = loaded ? investMetrics(series, {
-      unit, counts, completeYm, jeonseRatio: jr?.ratio ?? null, missing: missByKey[cacheKey(code)] || null,
+      unit, counts, completeYm, jeonseRatio: jr?.ratio ?? null, missing: miss.size ? miss : null, startYm,
     }) : null;
     // v323: 구는 "같은 단지 기준" 연도별 상승률도(구성 효과 없는 비교)
     const sameYearly = it.kind === 'region' && loaded
-      ? sameComplexYearly(rows, { areaKey, valueOf, startYm, endYm, partialYear: String(new Date().getFullYear()) })
+      ? sameComplexYearly(rows, { areaKey, valueOf, startYm, endYm, partialYear: partYear })
       : null;
     return { label: it.label, kind: it.kind, code, series, sum: summarizeLongSeries(series), metrics, jr, jrLoading: loaded && !other, sameYearly };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [items, rowsByCode, missByKey, otherRows, startYm, endYm, unit, areaKey, isRent, endpoint, period.months, completeYm]);
+  }), [items, data.raw, loading, data.tooBig, otherRows, startYm, endYm, unit, areaKey, isRent, endpoint, completeYm, partYear]);
   // v310: 단지는 같은 목록에 소속 구 평균이 있으면 그 구 대비 초과 상승률(연, %p)을 붙인다(lib excessOver, 겹친 구간만).
   const metricList = useMemo(() => seriesList.map((s) => {
     if (s.kind === 'region' || !s.metrics) return s;
@@ -186,16 +146,19 @@ export default function LongCompare({ items, isRent }) {
     <div style={{ marginBottom: 22 }}>
       <h3 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 4px', color: PALETTE.textPrimary }}>장기 시세 비교</h3>
       <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '0 0 10px' }}>
-        같은 평형대끼리 {isRent ? '전세 평당 보증금' : '평당 매매가'} 평균을 비교해요. 처음 불러올 때는 기간이 길수록 10~20초 걸릴 수 있어요.
+        같은 평형대끼리 {isRent ? '전세 평당 보증금' : '평당 매매가'} 평균을 비교해요. 막대로 시기를 고를 수 있어요. 처음 보는 옛날 자료는 1분 넘게 걸릴 수 있어요.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-        {LONG_PERIODS.map((p) => <button key={p.key} style={chip(p.key === periodKey)} onClick={() => setPeriodKey(p.key)}>{p.label}</button>)}
+        {LONG_PERIODS.map((p) => <button key={p.key} type="button" data-long-period={p.key} style={chip(p === quick)} onClick={() => setRange({ start: ymShiftLC(now, -(p.months - 1)), end: now })}>{p.label}</button>)}
       </div>
+      <div data-long-range="1" style={{ margin: '8px 0 10px' }}><RangeBar start={startYm} end={endYm} first={first} now={now} onChange={setRange} /></div>
+      {endYm < now && <p style={{ fontSize: 11.5, color: PALETTE.textMuted, margin: '0 0 8px' }}>아래에서 「최근·현재·지금」은 고른 기간의 마지막({ymDot(endYm)})을 뜻해요.</p>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
         {AREA_BUCKETS.map((a) => <button key={a.key} style={chip(a.key === areaKey)} onClick={() => setAreaKey(a.key)}>{a.label}</button>)}
       </div>
-      {loading && <div style={{ fontSize: 12, color: PALETTE.textMuted, marginBottom: 8 }}>{period.label}치 실거래를 불러오는 중...</div>}
-      {error && <div style={{ fontSize: 12, color: '#B23A2E', marginBottom: 8 }}>{error}</div>}
+      {loading && <div data-long-loading="1" style={{ fontSize: 12.5, fontWeight: 700, color: PALETTE.accentDark, marginBottom: 8 }}>거래를 불러오는 중이에요… {Math.round((data.prog.done / data.prog.total) * 100)}%</div>}
+      {data.tooBig && <div data-long-toobig="1" style={{ fontSize: 12.5, color: '#B23A2E', marginBottom: 8 }}>지역이 많아서 한 번에 다 볼 수 없어요. 지금은 {data.maxMonths}개월까지 볼 수 있으니 기간을 줄여 주세요.</div>}
+      {!loading && data.missing > 0 && <div data-long-missing="1" style={{ fontSize: 12, color: '#B23A2E', marginBottom: 8 }}>국토부 요청 한도로 {data.missing}개월 자료를 받지 못했어요. 그 달은 0건이 아니라 &apos;모름&apos;으로 두고 계산해요. <button type="button" onClick={data.retry} style={chip(false)}>다시 받기</button></div>}
       <div style={{ width: '100%', height: 300, marginBottom: 12 }}>
         <ResponsiveContainer>
           <LineChart data={chartData} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
@@ -219,7 +182,7 @@ export default function LongCompare({ items, isRent }) {
             <tr style={{ color: PALETTE.textMuted, textAlign: 'left' }}>
               <th style={{ padding: '6px 4px' }}>대상</th>
               <th style={{ padding: '6px 4px' }}>최근 평당가</th>
-              <th style={{ padding: '6px 4px' }}>{period.label} 등락률</th>
+              <th style={{ padding: '6px 4px' }}>{periodLabel} 등락률</th>
               <th style={{ padding: '6px 4px' }}>최고 평당가(시점)</th>
               <th style={{ padding: '6px 4px' }}>거래</th>
             </tr>
@@ -249,8 +212,8 @@ export default function LongCompare({ items, isRent }) {
         </table>
       </div>
       <InvestMetrics
-        seriesList={metricList} periodLabel={period.label} periodKey={periodKey} areaLabel={AREA_BUCKETS.find((a) => a.key === areaKey)?.label}
-        loading={loading} completeYm={completeYm} onPick10y={() => setPeriodKey('10y')}
+        seriesList={metricList} periodLabel={periodLabel} canDown={startYm <= '202101' && endYm >= '202312'} partYear={partYear} areaLabel={AREA_BUCKETS.find((a) => a.key === areaKey)?.label}
+        loading={loading} completeYm={completeYm} onPick10y={() => setRange({ start: ymShiftLC(now, -119), end: now })}
       />
     </div>
   );
@@ -277,7 +240,7 @@ const METRIC_COLS = [
   { key: 'jr', label: '전세가율', get: (m) => m?.jeonseRatio, better: 'high', fmt: (v) => `${v.toFixed(0)}%`, tip: '최근 12개월 같은 평형대 전세 평당 보증금 평균 ÷ 매매 평당가 평균' },
 ];
 
-function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading, completeYm, onPick10y }) {
+function InvestMetrics({ seriesList, periodLabel, canDown, partYear, areaLabel, loading, completeYm, onPick10y }) {
   const [openIdx, setOpenIdx] = useState(null);
   const list = seriesList.filter((s) => !s.unsupported);
   if (!list.length) return null;
@@ -313,13 +276,13 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
       </p>
       {!anyDownturn && (
         <div style={{ fontSize: 12, background: PALETTE.panelAlt, border: `1px solid ${PALETTE.border}`, borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>
-          2021~23 하락기 방어력·회복률은 2021년 1월부터 자료가 있어야 계산돼요{periodKey !== '10y' ? ' — ' : '.'}
-          {periodKey !== '10y' && (
+          2021~23 하락기 방어력·회복률은 2021년 1월~2023년 12월 자료가 있어야 계산돼요{canDown ? '.' : ' — '}
+          {!canDown && (
             <button type="button" data-invest-10y="1" onClick={onPick10y} style={{ border: 'none', background: 'none', color: PALETTE.accent, fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 12 }}>
               10년으로 보기
             </button>
           )}
-          {periodKey !== '10y' && ' (그전까지 방어 점수는 기간 최대 낙폭으로 대신해요)'}
+          {!canDown && ' (그전까지 방어 점수는 기간 최대 낙폭으로 대신해요)'}
         </div>
       )}
       {leader && (
@@ -355,6 +318,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
                     // v320: 구 평균은 구간마다 팔린 단지 구성이 달라(하락기엔 싼 단지 거래가 줄어) 낙폭이 실제보다 작게 보일 수 있다
                     if ((c.key === 'drop' || c.key === 'mdd') && s.kind === 'region' && title) title += ' · 구 평균은 그 구간에 팔린 단지 구성이 달라 낙폭이 단지보다 작게 보일 수 있어요';
                     if (c.key === 'volm' && m?.volume) title = `최근 12개월 ${m.volume.recent}건 · 그 앞 12개월 ${m.volume.prev}건`;
+                    if (c.key === 'volm' && m?.volume?.short) title = '거래량 변화는 2년 넘는 기간을 골라야 계산돼요(최근 12개월과 그 앞 12개월 비교)'; else
                     if (c.key === 'volm' && m?.volume?.gaps) title = `비교하는 24개월 중 ${m.volume.gaps}개월 자료를 받지 못해 변화율을 내지 않았어요(점수에서도 뺌)`;
                     if (c.key === 'jr' && s.jr) title = `매매 ${s.jr.nSale}건 · 전세 ${s.jr.nJeonse}건`;
                     if (c.key === 'excess' && m?.excess) title = `${s.benchLabel} 대비 · ${bucketLabel(m.excess.fromBucket)} → ${bucketLabel(m.excess.toBucket)} · 단지 ${fmtPct(m.excess.mine)} / 구 ${fmtPct(m.excess.base)} (연)`;
@@ -371,7 +335,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
                       if (v >= 100) text = `회복 · 전고점 +${overPk.toFixed(0)}%`;
                       title = `하락기 고점 ${bucketLabel(m.downturn.peakBucket)} → 저점 ${bucketLabel(m.downturn.troughBucket)} · 회복률 ${v.toFixed(0)}% · 지금은 전고점 ${overPk >= 0 ? '+' : ''}${overPk.toFixed(1)}%`;
                     }
-                    if (c.key === 'volm' && m?.volume && !has) text = m.volume.gaps ? '자료 부족' : `${m.volume.recent}건`;
+                    if (c.key === 'volm' && m?.volume && !has) text = m.volume.short ? '-' : m.volume.gaps ? '자료 부족' : `${m.volume.recent}건`;
                     if (c.key === 'excess' && !has && s.kind === 'region' && m) text = '기준';
                     if (c.key === 'score') {
                       return (
@@ -402,8 +366,8 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
 
       {openIdx != null && list[openIdx] && <ScoreBreakdown s={list[openIdx]} color={colorOf(list[openIdx])} />}
 
-      <YearlyReturnsTable list={list} colorOf={colorOf} areaLabel={areaLabel} />
-      <EntryYearTable list={list} colorOf={colorOf} areaLabel={areaLabel} />
+      <YearlyReturnsTable list={list} colorOf={colorOf} areaLabel={areaLabel} thisYear={partYear} />
+      <EntryYearTable list={list} colorOf={colorOf} areaLabel={areaLabel} thisYear={partYear} />
 
       {volData.length > 1 && (
         <>
@@ -429,8 +393,7 @@ function InvestMetrics({ seriesList, periodLabel, periodKey, areaLabel, loading,
 
 // v322: 연도별 상승률 — 해마다 그해 평균 평당가가 전년보다 몇 % 올랐나(lib yearlyReturns).
 // 꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 보는 표. 그해 거래가 적으면(지역 20건·단지 3건 미만) 빈칸.
-function YearlyReturnsTable({ list, colorOf, areaLabel }) {
-  const thisYear = String(new Date().getFullYear());
+function YearlyReturnsTable({ list, colorOf, areaLabel, thisYear }) {
   const rows = [];
   list.forEach((s) => {
     const yr = yearlyReturns(s.series, { minN: s.kind === 'region' ? 20 : 3, partialYear: thisYear });
@@ -460,7 +423,7 @@ function YearlyReturnsTable({ list, colorOf, areaLabel }) {
     <div data-yearly-returns="1" style={{ marginTop: 16 }}>
       <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '0 0 4px', color: PALETTE.textPrimary }}>연도별 상승률 ({areaLabel} · 그해 평균 평당가의 전년 대비)</h4>
       <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 6px', lineHeight: 1.5 }}>
-        꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 볼 수 있어요. 그해 거래가 적으면(구 20건·단지 3건 미만) 빈칸이에요. {thisYear}년은 아직 진행 중이라 요약에서 뺐어요.
+        꾸준히 오른 곳인지, 한두 해에 몰려 오른 곳인지 볼 수 있어요. 그해 거래가 적으면(구 20건·단지 3건 미만) 빈칸이에요.{thisYear ? ` ${thisYear}년은 일부 달만 있어 요약에서 뺐어요.` : ''}
         구 평균은 그해 어떤 단지가 많이 팔렸나에 따라 흔들려서, 구 아래에 <b>같은 단지 기준</b>(단지마다 전년 대비 등락률의 중간값)을 함께 보여요.
       </p>
       <div style={{ overflowX: 'auto' }}>
@@ -514,15 +477,14 @@ function YearlyReturnsTable({ list, colorOf, areaLabel }) {
           </tbody>
         </table>
       </div>
-      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 그해 가장 많이 오른 곳 · *표시는 진행 중인 해. 칸에 마우스를 올리면 그해 평균과 거래 수가 보여요.</div>
+      <div style={{ fontSize: 10.5, color: PALETTE.textMuted, marginTop: 4 }}>밑줄 굵은 글씨 = 그해 가장 많이 오른 곳 · *표시는 일부 달만 있는 해. 칸에 마우스를 올리면 그해 평균과 거래 수가 보여요.</div>
     </div>
   );
 }
 
 // v324: 매수 연도별 지금까지 수익률 — "그해 평균가에 샀다면 지금(마지막 해 평균)까지 연 몇 %"를 대상끼리 나란히.
 // 언제 샀느냐(시점)를 바꿔도 같은 대상이 앞서는지 보는 표. 값은 연도별 상승률 표와 같은 그해 평균(lib entryYearReturns).
-function EntryYearTable({ list, colorOf, areaLabel }) {
-  const thisYear = String(new Date().getFullYear());
+function EntryYearTable({ list, colorOf, areaLabel, thisYear }) {
   const cols = list.map((s) => {
     const yr = yearlyReturns(s.series, { minN: s.kind === 'region' ? 20 : 3, partialYear: thisYear });
     const e = entryYearReturns(yr);
@@ -549,7 +511,7 @@ function EntryYearTable({ list, colorOf, areaLabel }) {
       <h4 style={{ fontSize: 12.5, fontWeight: 700, margin: '0 0 4px', color: PALETTE.textPrimary }}>매수 연도별 지금까지 수익률 ({areaLabel})</h4>
       <p style={{ fontSize: 11, color: PALETTE.textMuted, margin: '0 0 6px', lineHeight: 1.5 }}>
         그해 평균 평당가에 샀다면 {toYears.length === 1 ? `${toYears[0].slice(2)}년` : '마지막 해'} 평균까지 연 몇 %였는지예요(괄호는 누적). 언제 샀느냐를 바꿔도 같은 곳이 앞서는지 볼 수 있어요.
-        {toYears.includes(thisYear) ? ` ${thisYear}년은 진행 중인 해의 평균이에요.` : ''} 세금·수수료·대출 이자는 빠져 있어요.
+        {toYears.includes(thisYear) ? ` ${thisYear}년은 지금까지 있는 달만의 평균이에요.` : ''} 세금·수수료·대출 이자는 빠져 있어요.
       </p>
       {top && compared >= 2 && (
         <div data-entry-summary="1" style={{ fontSize: 12.5, marginBottom: 6 }}>
